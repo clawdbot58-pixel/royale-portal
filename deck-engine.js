@@ -39,34 +39,73 @@ function cardFlags(merged) {
   };
 }
 
-// Greedy slot assignment: unlocked evolution → evolution slot,
-// hero-capable or champion → hero slot, the next special card → wild slot,
-// everything else → normal. Returns {slots: {name: slot}, specials: [...],
-// overflow: [...]} where overflow are special cards with no slot left.
+// The special slots a card can activate in, in preference order. A locked
+// evolution is a plain card and activates nowhere; there is no champion
+// slot — champions take the hero slot or the wild.
+function specialSlotsFor(f) {
+  var s = [];
+  if (f.evoUnlocked) s.push("evolution");
+  if (f.heroCapable || f.isChampion) s.push("hero");
+  if (f.evoUnlocked || f.heroCapable || f.isChampion) s.push("wild");
+  return s;
+}
+
+// Slot assignment that activates as many special cards as the three slots
+// allow, seating champions first (they have no plain form). An exhaustive
+// search over the special cards, not a greedy pass: greedy deck order put
+// an evo+hero Knight in the evolution slot and stranded a second evolution
+// that only the evolution/wild slots accept. Options are tried evolution →
+// hero → wild → normal in deck order, so among equally good assignments the
+// earlier card gets the earlier slot. Returns {slots: {name: slot},
+// specials: [{name, slot}], overflow: [names of specials left plain], flags}.
 function assignSlots(cards) {
-  // No champion slot exists: champions activate in the hero slot or wild.
-  var used = { evolution: 0, hero: 0, wild: 0 };
-  var out = {}, specials = [], overflow = [];
   var flags = cards.map(cardFlags);
+  var cand = flags.filter(function(f) { return specialSlotsFor(f).length; });
+  var used = {}, cur = [], best = null, bestScore = -1;
 
-  function place(f, slot) {
-    if (used[slot] < 1) { used[slot] = 1; out[f.name] = slot; specials.push({ name: f.name, slot: slot }); return true; }
-    return false;
-  }
-
-  flags.forEach(function(f) {
-    if (f.evoUnlocked && place(f, "evolution")) return;
-    if ((f.heroCapable || f.isChampion) && place(f, "hero")) return;
-    if (f.isChampion || f.evoUnlocked || f.heroCapable) {
-      if (place(f, "wild")) return;
-      overflow.push(f.name);
-      out[f.name] = "normal";
+  function search(i, seated, champs) {
+    if (i === cand.length) {
+      var score = champs * 10 + seated;
+      if (score > bestScore) { bestScore = score; best = cur.slice(); }
       return;
     }
-    out[f.name] = "normal";
+    var opts = specialSlotsFor(cand[i]).concat(["normal"]);
+    for (var k = 0; k < opts.length; k++) {
+      var s = opts[k];
+      if (s !== "normal" && used[s]) continue;
+      if (s !== "normal") used[s] = true;
+      cur[i] = s;
+      search(i + 1, seated + (s !== "normal" ? 1 : 0),
+             champs + (s !== "normal" && cand[i].isChampion ? 1 : 0));
+      if (s !== "normal") used[s] = false;
+    }
+  }
+  search(0, 0, 0);
+
+  var bySlot = {};
+  cand.forEach(function(f, i) { bySlot[f.name] = best[i]; });
+  var out = {}, specials = [], overflow = [];
+  flags.forEach(function(f) {
+    var s = bySlot[f.name] || "normal";
+    out[f.name] = s;
+    if (s !== "normal") specials.push({ name: f.name, slot: s });
+    else if (bySlot[f.name]) overflow.push(f.name);
   });
 
   return { slots: out, specials: specials, overflow: overflow, flags: flags };
+}
+
+// Can every special card in `cards` (champions, unlocked evolutions,
+// hero-capable cards) activate at once in the evolution / hero / wild slots?
+function fitsSpecialSlots(cards) {
+  return assignSlots(cards).overflow.length === 0;
+}
+
+// Are the champions legal? They have no plain form, so at most two, and
+// every one must be seated in the hero or wild slot.
+function championsSeated(cards) {
+  var a = assignSlots(cards);
+  return !a.flags.some(function(f) { return f.isChampion && a.slots[f.name] === "normal"; });
 }
 
 // Deck legality — hard rules only. A special card parked in a normal slot

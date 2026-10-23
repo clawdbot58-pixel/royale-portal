@@ -730,14 +730,14 @@ function slotFits(f, slot) {
 }
 
 // The slot a card would take if it were added right now: evolution beats
-// hero beats wild, skipping anything already occupied.
+// hero beats wild, skipping anything already occupied. A locked evolution
+// would play as the plain card anyway, so it is never auto-seated — it would
+// only hold the slot against a card that can actually activate there.
 function pickSlotFor(name) {
   var f = cardFlags(deckIndex()[name] || {});
   var taken = {};
   currentDeck.forEach(function(d) { if (d.slot && d.slot !== "normal") taken[d.slot] = true; });
-  // Champions have no dedicated slot — hero slot first, then wild.
-  var order = (f.isChampion || f.heroCapable) ? ["hero", "wild"]
-    : f.evoCapable ? ["evolution", "wild"] : [];
+  var order = specialSlotsFor(f);
   for (var i = 0; i < order.length; i++) if (!taken[order[i]]) return order[i];
   return "normal";
 }
@@ -746,21 +746,25 @@ function pickSlotFor(name) {
 // the same way applyDeck() seeds an archetype. Manual picks are never moved.
 function autoAssignCurrentDeck() {
   var assigned = assignSlots(deckCardObjs());
+  var idx = deckIndex();
   var taken = {};
   currentDeck.forEach(function(d) { if (d.slot && d.slot !== "normal") taken[d.slot] = true; });
-  currentDeck.forEach(function(d) {
+  // Cards assignSlots() seated go first so its optimal assignment wins; only
+  // then do the overflow cards look for whatever slot is still free.
+  var queue = currentDeck.filter(function(d) { return (assigned.slots[d.name] || "normal") !== "normal"; })
+    .concat(currentDeck.filter(function(d) { return (assigned.slots[d.name] || "normal") === "normal"; }));
+  queue.forEach(function(d) {
     if (d.slot && d.slot !== "normal") return;
-    var c = deckIndex()[d.name];
+    var c = idx[d.name];
     if (!c) return;
     var f = cardFlags(c);
-    // The greedy assignment is only a first choice: if it was already taken
-    // (a shared link claiming a slot, say) fall through to any other special
-    // slot this card can legally fill, rather than leaving a free slot empty.
+    // The assignment is only a first choice: if it was already taken (a
+    // shared link claiming a slot, say) fall through to any other special
+    // slot this card can activate in, rather than leaving a free slot empty.
     var order = [];
     var want = assigned.slots[d.name];
     if (want && want !== "normal") order.push(want);
-    var rest = (f.isChampion || f.heroCapable) ? ["hero", "wild"] : f.evoCapable ? ["evolution", "wild"] : [];
-    rest.forEach(function(sl) { if (order.indexOf(sl) === -1) order.push(sl); });
+    specialSlotsFor(f).forEach(function(sl) { if (order.indexOf(sl) === -1) order.push(sl); });
     for (var i = 0; i < order.length; i++) {
       if (taken[order[i]] || !slotFits(f, order[i])) continue;
       d.slot = order[i];
@@ -784,14 +788,7 @@ function slotOptions(sel, name) {
   currentDeck.forEach(function(d) { if (d.slot && d.slot !== "normal" && d.name !== name) taken[d.slot] = true; });
   var f = name ? cardFlags(deckIndex()[name] || {}) : null;
   return SLOT_RULES.slots.map(function(s) {
-    var legal = true;
-    if (s !== "normal" && f) {
-      legal = s === "wild" ? !!(f.isChampion || f.evoCapable || f.heroCapable)
-        : s === "evolution" ? !!f.evoCapable
-        : !!(f.heroCapable || f.isChampion);   // hero slot takes heroes and champions
-      if (s === "evolution" && !f.evoCapable) legal = false;
-      if (s === "hero" && !(f.heroCapable || f.isChampion)) legal = false;
-    }
+    var legal = !f || slotFits(f, s);
     var suffix = "";
     if (s !== "normal" && taken[s]) suffix = " (taken)";
     else if (s !== "normal" && !legal) suffix = " (n/a)";
@@ -991,7 +988,7 @@ function renderDeckBuilder() {
       '<button class="ds-remove" data-i="' + i + '" title="Remove ' + d.name + ' from the deck" aria-label="Remove ' + d.name + ' from the deck">' +
         '<i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
       '<select class="ds-slot" data-i="' + i + '" title="' + slotSelectLabel(slot) +
-        '" aria-label="Slot for ' + d.name + '">' + slotOptions(d.slot) + "</select>" +
+        '" aria-label="Slot for ' + d.name + '">' + slotOptions(d.slot, d.name) + "</select>" +
       (badges ? '<div class="ds-badges">' + badges + "</div>" : "") +
       '<div class="ds-elixir' + (cost != null && cost <= 2 ? " cheap" : "") + '">' +
         '<span class="ds-elixir-track"><i style="width:' + (cost != null ? Math.round(cost / 10 * 100) : 0) + '%"></i></span>' +
@@ -1423,7 +1420,10 @@ function swapInDeck(inName, outName) {
   var keep = currentDeck[i].slot;
   currentDeck[i] = { name: inName, slot: "normal" };
   var f = cardFlags(deckIndex()[inName] || {});
-  currentDeck[i].slot = slotFits(f, keep) ? keep : pickSlotFor(inName);
+  // Inherit the outgoing card's special slot only if the new card would
+  // actually activate there; otherwise seat it like a fresh pick.
+  currentDeck[i].slot = keep && keep !== "normal" && specialSlotsFor(f).indexOf(keep) !== -1
+    ? keep : pickSlotFor(inName);
   renderDeckBuilder();
 }
 

@@ -34,7 +34,7 @@ config.js          → CLASH_ROYALE_API_TOKEN + API_BASE (gitignored, NEVER read
 card-data.js       → CARDS_* arrays, GOLD_PER_LEVEL, MAX_LEVELS, START_LEVELS, DECK_SIZE, SLOT_RULES, HEROES, TOWER_TROOPS
 card-roles.js      → CARD_ROLES — every card + tower troop mapped to role/tags/air/splash/cycle
 meta-decks.js       → META_DECKS — validated archetypes with slot assignments
-deck-engine.js      → Pure deck logic (no DOM, no fetch): cardFlags, assignSlots, deckViolations, scoreArchetype, rankArchetypes, deckUpgradePlan
+deck-engine.js      → Pure deck logic (no DOM, no fetch): cardFlags, specialSlotsFor, assignSlots, fitsSpecialSlots, championsSeated, deckViolations, scoreArchetype, rankArchetypes, deckUpgradePlan
 deck-analysis.js    → Pure deck quality logic: DECK_CHECKS, analyzeDeck, deckArchetype, autofillDeck, swapSuggestions, upgradeValueList
 app.js              → All UI logic depends on globals from above
 ```
@@ -54,6 +54,7 @@ app.js              → All UI logic depends on globals from above
 | `deck-engine.js` | ✅ | Deck legality + scoring — pure functions over the globals above |
 | `deck-analysis.js` | ✅ | Coverage checks, deck score/grade, autofill, swap ideas, upgrade value |
 | `deck-rules.md` | ✅ | Verified deck-building rules (slots, ceilings, unlocks) with sources |
+| `tests/` | ✅ | `node --test tests/*.test.js` — data integrity, slot assignment, analysis over every META_DECKS list, autofill, swaps |
 | `cli.js` | ✅ | CLI upgrade snapshot tool (`node cli.js`) |
 | `serve.py` | ✅ | Local dev server + API proxy + image CDN cache |
 | `player-config.js` | ✅ | Default player tag (public, your tag, committed) |
@@ -120,7 +121,9 @@ Tabs: `collection`, `deck`, `suggestions`, `battles`, `rules` — each maps to `
 | `loadBattlelog(tag)` | app.js | GET `/players/{tag}/battlelog`, cached by tag; sets `battlelogError` on failure |
 | `renderBattles()` | app.js | Battles tab: W-L/win rate/form metrics, decks you played, per-card WR, matchups faced, recent list |
 | `cardFlags(merged)` | deck-engine.js | champion / evo-capable / evo-unlocked / hero-capable / role / level for one card |
-| `assignSlots(cards)` | deck-engine.js | Greedy slot assignment (evolution → hero → wild; champions queue for the hero slot) + overflow |
+| `specialSlotsFor(flags)` | deck-engine.js | Slots a card can *activate* in: unlocked evo → evolution, hero-capable/champion → hero, any of those → wild. Locked evos → none |
+| `assignSlots(cards)` | deck-engine.js | Exhaustive slot assignment maximising active specials, champions seated first (greedy stranded an evo when an evo+hero card took the evolution slot) + overflow |
+| `fitsSpecialSlots(cards)` / `championsSeated(cards)` | deck-engine.js | Every special activates at once / every champion has a hero-or-wild seat |
 | `deckStrategy(cards)` | deck-analysis.js | One-paragraph game plan synthesized from composition (siege/beatdown/bait/cycle/control/spell-cycle) |
 | `deckViolations(cards, tower)` | deck-engine.js | Deck size, duplicates, ceilings, unowned cards, tower troop |
 | `scoreArchetype(arch, index, fav)` | deck-engine.js | Score one archetype against the player |
@@ -135,7 +138,7 @@ Tabs: `collection`, `deck`, `suggestions`, `battles`, `rules` — each maps to `
 
 ### Deck Card Rendering
 
-Deck builder rows show: card image, name with ⚡ (evolution active) / ★ (hero-capable) marks, level + elixir, a slot selector (champion / evolution / hero / wild / normal), and a remove button. The summary line reports deck size, average elixir, 4-card cycle cost, the deck grade + score, the equipped tower troop, and which cards occupy which special slots. `slotViolations()` adds the two rules the count ceilings can't express: only one card per special slot, and only special cards may occupy special slots. Slots are seeded automatically: `autoAssignCurrentDeck()` runs `assignSlots()` on the API deck, the reset button, and any deck loaded without explicit slots (archetypes/`autofillDeck()` already arrive assigned), so special cards activate by default; `slotFits()` / `pickSlotFor()` re-seat a card when a swap or a pick no longer fits its slot, and the summary line lists the slots actually chosen (not a re-derived assignment).
+Deck builder rows show: card image, name with ⚡ (evolution active) / ★ (hero-capable) marks, level + elixir, a slot selector (champion / evolution / hero / wild / normal), and a remove button. The summary line reports deck size, average elixir, 4-card cycle cost, the deck grade + score, the equipped tower troop, and which cards occupy which special slots. `slotViolations()` adds the two rules the count ceilings can't express: only one card per special slot, and only special cards may occupy special slots. Slots are seeded automatically: `autoAssignCurrentDeck()` runs `assignSlots()` on the API deck, the reset button, and any deck loaded without explicit slots (archetypes/`autofillDeck()` already arrive assigned), so special cards activate by default; `slotFits()` / `pickSlotFor()` re-seat a card when a swap or a pick no longer fits its slot (auto-placement uses `specialSlotsFor()`, so a locked evolution never claims the evolution slot; `slotFits()` stays permissive for manual picks), and the summary line lists the slots actually chosen (not a re-derived assignment).
 
 ### Deck analysis panel (`deck-analysis.js`)
 
@@ -153,7 +156,7 @@ The deck identity block headlines with `deckArchetype()` — the archetype of th
 
 **Mirror is a wildcard spell, never a spell answer.** The API returns no `elixirCost` for it, so `elixirOf()` special-cases it to `MIRROR_ELIXIR = 1.5` (the game's own fixed value for deck averages); it is excluded from both the small- and big-spell coverage checks, still counts in `spells`, and `autofillDeck()`'s spell repair ranks it last.
 
-**Auto-fill** runs `autofillDeck()` — greedy over `deckProgress()` (each check's weight × how far the deck is toward passing it, so a "needs 2 anti-air" gap is worth building toward before it closes), then level progress / evolution / special rarity, with average elixir and special-slot capacity (verified by bipartite matching in `fitsSpecialSlots()`) as hard constraints. `deckProgress()` only steers the filler — the displayed score stays the binary sum of passing weights.
+**Auto-fill** runs `autofillDeck()` — greedy over `deckProgress()` (each check's weight × how far the deck is toward passing it, so a "needs 2 anti-air" gap is worth building toward before it closes), then level progress / evolution / special rarity, with average elixir and champion legality (≤2, each seated via `championsSeated()`) as hard constraints. Other specials past the 3 slots are allowed — they play as the plain card — but only earn their evo/hero/champion bonus when `assignSlots()` can actually activate them. `deckProgress()` only steers the filler — the displayed score stays the binary sum of passing weights.
 
 The URL hash always encodes the view: `#tag=TAG&deck=Name|slot,Name&tower=Tower` (slot omitted when `normal`). `writeHash()` runs at the end of `renderDeckBuilder()`; `readHash()` is consumed once at boot through `pendingShared` so a shared deck is never re-applied when the user switches tags. **Copy link** writes that URL to the clipboard.
 
@@ -301,6 +304,13 @@ Dark theme via CSS custom properties in `:root`. Key tokens:
 - `--surface / --surface2 / --border` for card layering
 
 ## Running
+
+Tests (pure deck logic, zero dependencies — loads the browser globals into a `vm` context):
+
+```bash
+node --test tests/*.test.js
+```
+
 
 ```bash
 python3 serve.py          # PORT/HOST env override; default 8090, binds all interfaces

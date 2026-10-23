@@ -726,68 +726,31 @@ function deckProgress(cards) {
   return total;
 }
 
-// ---- Slot feasibility -------------------------------------------------
-// A special card only activates in a slot that accepts it, so a set of
-// special cards fits iff every one of them can be matched to a distinct
-// special slot (champion / evolution / hero / wild).
-function specialAllowed(f, slot) {
-  if (slot === "champion")  return f.isChampion;
-  if (slot === "evolution") return f.evoCapable;
-  if (slot === "hero")      return f.heroCapable;
-  if (slot === "wild")      return f.isChampion || f.heroCapable || f.evoCapable;
-  return false;
-}
-
-function fitsSpecialSlots(cards) {
-  var slots = ["champion", "evolution", "hero", "wild"];
-  var flags = cards.map(cardFlags).filter(function(f) {
-    return f.isChampion || f.heroCapable || f.evoCapable;
-  });
-  if (flags.length > slots.length) return false;
-
-  var assign = {};                 // slot index → flag index
-  function tryPlace(i, seen) {
-    for (var s = 0; s < slots.length; s++) {
-      if (seen[s] || !specialAllowed(flags[i], slots[s])) continue;
-      seen[s] = true;
-      if (assign[s] === undefined || tryPlace(assign[s], seen)) {
-        assign[s] = i;
-        return true;
-      }
-    }
-    return false;
-  }
-  for (var i = 0; i < flags.length; i++) {
-    if (!tryPlace(i, [])) return false;
-  }
-  return true;
-}
-
 // ---- Autofill ---------------------------------------------------------
 // Greedy 8-pick builder: coverage gaps pay the most, then card quality,
-// while average elixir and special-slot capacity act as constraints.
+// while average elixir and champion legality act as constraints. Slot
+// feasibility (fitsSpecialSlots / assignSlots) lives in deck-engine.js.
 function autofillDeck(pool) {
   var picked = [];
   var used = {};
 
-  function specials(c) {
-    var f = cardFlags(c);
-    return f.isChampion || f.heroCapable || f.evoCapable;
+  function activeCount(list) {
+    return assignSlots(list).specials.length;
+  }
+
+  // Champions are the only hard slot rule: they have no plain form. Any
+  // other special card past the three slots just plays as the plain card,
+  // so it costs its special bonus, not its place in the deck.
+  function capsOk(list) {
+    if (list.filter(function(x) { return cardFlags(x).isChampion; }).length > 2) return false;
+    return championsSeated(list);
   }
 
   function scoreFor(c, chosen) {
     var f = cardFlags(c);
     var trial = chosen.concat([c]);
 
-    // Hard constraints: capacity of the special slots.
-    if (specials(c)) {
-      var sp = trial.filter(specials);
-      if (sp.length > 4) return -1e9;
-      if (trial.filter(function(x) { return cardFlags(x).isChampion; }).length > 2) return -1e9;
-      if (trial.filter(function(x) { return cardFlags(x).evoUnlocked; }).length > 2) return -1e9;
-      if (trial.filter(function(x) { return cardFlags(x).heroCapable; }).length > 2) return -1e9;
-      if (!fitsSpecialSlots(trial)) return -1e9;
-    }
+    if (f.isChampion && !capsOk(trial)) return -1e9;
 
     var s = 0;
 
@@ -795,12 +758,15 @@ function autofillDeck(pool) {
     //    so the filler does not leave a count-based gap until the last pick.
     s += deckProgress(trial) - deckProgress(chosen);
 
-    // 2. Card quality: level progress, evolutions, special rarity.
+    // 2. Card quality: level progress, then the special form — but only
+    //    when it would actually activate (a free slot is left for it).
     var lvl = c.maxLevel ? c.level / c.maxLevel : 0;
     s += lvl * 8;
-    if (f.evoUnlocked) s += 3;
-    if (f.isChampion) s += 1.5;
-    if (f.heroCapable) s += 1;
+    if (activeCount(trial) > activeCount(chosen)) {
+      if (f.evoUnlocked) s += 3;
+      if (f.isChampion) s += 1.5;
+      if (f.heroCapable) s += 1;
+    }
 
     // 3. Keep the average elixir in the healthy band.
     var avgBefore = chosen.reduce(function(a, x) { return a + elixirOf(x); }, 0);
@@ -831,41 +797,10 @@ function autofillDeck(pool) {
     used[best.name] = true;
   }
 
-  // Repair: if the specials cannot all be activated, drop the last special
-  // and refill with the best plain card still available.
-  var guard = 0;
-  while (!fitsSpecialSlots(picked) && guard++ < 8) {
-    var drop = -1;
-    for (var j = picked.length - 1; j >= 0; j--) {
-      if (specials(picked[j])) { drop = j; break; }
-    }
-    if (drop < 0) break;
-    used[picked[drop].name] = false;
-    picked.splice(drop, 1);
-    var fill = null, fillScore = -1e9;
-    for (var k = 0; k < pool.length; k++) {
-      if (used[pool[k].name]) continue;
-      if (specials(pool[k])) continue;
-      var fs = scoreFor(pool[k], picked);
-      if (fs > fillScore) { fillScore = fs; fill = pool[k]; }
-    }
-    if (!fill) break;
-    picked.push(fill);
-    used[fill.name] = true;
-  }
-
   // Playability repair: a deck with no tower-taking card (or no spell to
   // cycle) is unplayable, so when the pool has one, trade the pick whose
   // removal costs the least coverage for the best available candidate —
   // cheapest win condition first, small (cyclable) spells first.
-  function capsOk(list) {
-    if (list.filter(specials).length > 4) return false;
-    if (list.filter(function(x) { return cardFlags(x).isChampion; }).length > 2) return false;
-    if (list.filter(function(x) { return cardFlags(x).evoUnlocked; }).length > 2) return false;
-    if (list.filter(function(x) { return cardFlags(x).heroCapable; }).length > 2) return false;
-    return fitsSpecialSlots(list);
-  }
-
   function playabilityFix(wanted, sortAdds) {
     if (picked.some(function(c) { return wanted(roleEntry(c.name) || {}); })) return;
     var adds = pool.filter(function(c) {
