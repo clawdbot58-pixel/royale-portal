@@ -535,8 +535,6 @@ function renderCards() {
     var owned  = card.owned;
     var rawImg  = card.iconUrls && card.iconUrls.medium ? card.iconUrls.medium : "";
     var img     = proxyImg(rawImg, card.name);
-    var fallback = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect fill="#232544" width="40" height="40"/><text x="20" y="22" text-anchor="middle" fill="#8b8da8" font-size="12">?</text></svg>');
-    if (card.name === "Ronin") debug("Ronin img", {original: rawImg, proxied: img, fallback: fallback.substring(0,60)});
     var isMaxed = owned && lv >= maxLv;
     var color  = rarityColor(r);
     var f      = cardFlags(card);
@@ -587,7 +585,7 @@ function renderCards() {
 
     div.innerHTML =
       '<div class="card-img-wrap">' +
-        '<img src="' + img + '" alt="' + card.name + '" loading="lazy" onerror="this.onerror=null;this.src=\'' + fallback + '\'" />' +
+        '<img src="' + img + '" alt="' + card.name + '" loading="lazy" />' +
       '</div>' +
       '<div class="card-body">' +
         '<div class="card-rarity" style="color:' + color + '">' + (card.type === "tower" ? "Tower troop" : r) + "</div>" +
