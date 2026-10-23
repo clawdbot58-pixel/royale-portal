@@ -128,6 +128,27 @@ function sanitizeTag(tag) {
 function rarityColor(r) {
   return RARITY_COLORS[(r || "").toLowerCase()] || "#8b8da8";
 }
+// A card image that fails to load (CDN down, cache miss, no icon URL) would
+// otherwise render its alt text spilling out of the art box. Swap it for a
+// card-shaped placeholder with the card's initials instead — same 285×420
+// aspect as the real art, so every existing size rule still applies.
+// Decorative icons (alt="", name printed beside them) get a blank card.
+function cardImgPlaceholder(name) {
+  var initials = String(name || "").replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/)
+    .filter(Boolean).slice(0, 2).map(function(w) { return w[0].toUpperCase(); }).join("");
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 285 420">' +
+    '<rect x="6" y="6" width="273" height="408" rx="28" fill="#23253a" stroke="#3a3d5c" stroke-width="6"/>' +
+    '<text x="142.5" y="235" text-anchor="middle" font-family="sans-serif" font-size="110" ' +
+    'font-weight="700" fill="#8b8da8">' + initials + "</text></svg>";
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+document.addEventListener("error", function(e) {
+  var img = e.target;
+  if (!img || img.tagName !== "IMG" || img.dataset.fallback) return;
+  img.dataset.fallback = "1";
+  img.src = cardImgPlaceholder(img.alt);
+}, true);
+
 function proxyImg(url, cardName) {
   if (!url) return "";
   // Check for image overrides (cards with broken API CDN URLs)
