@@ -557,22 +557,34 @@ button i { margin-right: 5px; }
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.5rem;
-  display: grid; grid-template-columns: 48px 1fr auto; gap: 0.5rem; align-items: center;
+  padding: 0.55rem 0.6rem;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto auto;
+  gap: 0.3rem 0.55rem;
+  align-items: start;
 }
 .deck-slot img {
+  grid-column: 1; grid-row: 1 / 4;
   width: 48px; height: 70.74px; aspect-ratio: 285 / 420; object-fit: contain;
   border-radius: var(--radius-sm); background: var(--bg);
 }
 .ds-name { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-meta { font-size: 0.7rem; color: var(--text-muted); }
-.ds-info { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.ds-slot {
-  grid-column: 1 / 4;
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  padding: 0.3rem 0.4rem; font-size: 0.72rem; color: var(--text-muted); cursor: pointer; outline: none;
+.ds-info { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; align-self: center; }
+/* Slots are locked — the chip states which slot the card plays in; it is a
+   read-out, not a control. To re-seat a card, remove and re-pick it. */
+.ds-slotchip {
+  grid-column: 3; grid-row: 1; align-self: center; justify-self: end;
+  font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border);
+  background: rgba(255,255,255,0.03); color: var(--text-muted); white-space: nowrap; cursor: help;
 }
+.ds-slotchip.s-evolution { color: var(--accent);  border-color: rgba(240,196,63,0.5);  background: rgba(240,196,63,0.1); }
+.ds-slotchip.s-hero      { color: var(--accent2); border-color: rgba(91,127,255,0.5);  background: rgba(91,127,255,0.1); }
+.ds-slotchip.s-wild      { color: var(--success); border-color: rgba(61,214,140,0.5);  background: rgba(61,214,140,0.1); }
+.ds-slotchip.s-champion  { color: var(--rarity-champion); border-color: rgba(240,196,63,0.5); background: rgba(240,196,63,0.08); }
 .ds-remove {
+  grid-column: 4; grid-row: 1; align-self: center;
   background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm);
   color: var(--accent3); width: 26px; height: 26px; cursor: pointer; font-size: 0.75rem;
 }
@@ -902,7 +914,7 @@ button i { margin-right: 5px; }
 .ds-ability-total { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.4rem; }
 
 /* ===== Special-slot badges on deck cards ===== */
-.ds-badges { grid-column: 1 / 4; display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.ds-badges { grid-column: 2 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0.25rem; }
 .ds-badge {
   display: inline-flex; align-items: center; gap: 0.25rem;
   font-size: 0.68rem; line-height: 1.6; padding: 0.05rem 0.45rem;
@@ -923,8 +935,10 @@ button i { margin-right: 5px; }
   .ds-badge.b-role { margin-left: 0; }
 }
 
-.ds-slot option.ds-slot-dim { color: var(--text-muted); font-style: italic; }
-.ds-slot option { color: var(--text); }
+/* Level chip for suggested-deck cards that are not maxed yet. */
+.chip-unmaxed { background: rgba(240,164,63,0.12); color: var(--warning); }
+.chip-unmaxed b { font-weight: 700; }
+.sugg-cards .chip b { font-size: 0.62rem; opacity: 0.85; margin-left: 2px; }
 
 /* --------------- Deck identity + picker filter --------------- */
 .ds-identity {
@@ -1008,7 +1022,7 @@ button i { margin-right: 5px; }
 
 /* --------------- Per-card elixir bar --------------- */
 .ds-elixir {
-  grid-column: 1 / 4;
+  grid-column: 2 / -1; grid-row: 3;
   display: flex; align-items: center; gap: 0.4rem;
   font-size: 0.68rem; color: var(--text-muted); font-variant-numeric: tabular-nums;
 }
@@ -1041,7 +1055,7 @@ button i { margin-right: 5px; }
 /* Keyboard focus must always be visible on a dark surface. */
 .tab-btn:focus-visible, .btn-secondary:focus-visible, .bd-use:focus-visible,
 .da-swap:focus-visible, .pick:focus-visible, .sugg-use:focus-visible,
-.ds-slot:focus-visible, .pick-filter:focus-visible, .tower-pick select:focus-visible,
+.pick-filter:focus-visible, .tower-pick select:focus-visible,
 .chip-action:focus-visible, .card-item:focus-visible, .search-input:focus-visible {
   outline: 2px solid var(--accent2);
   outline-offset: 2px;
@@ -1077,14 +1091,14 @@ button i { margin-right: 5px; }
 
 /* --- 3. Interactive states --- */
 /* The free-standing selects had no transition, so any new state snapped. */
-.tower-pick select, .sugg-head select, .ds-slot, .ds-remove, .pick-filter {
+.tower-pick select, .sugg-head select, .ds-remove, .pick-filter {
   transition: border-color 0.15s ease, box-shadow 0.15s ease,
               background-color 0.15s ease, transform 0.1s ease;
 }
-.tower-pick select:hover, .sugg-head select:hover, .ds-slot:hover {
+.tower-pick select:hover, .sugg-head select:hover {
   border-color: var(--text-muted);
 }
-.tower-pick select:focus, .sugg-head select:focus, .ds-slot:focus,
+.tower-pick select:focus, .sugg-head select:focus,
 .pick-filter:focus {
   border-color: var(--accent2);
   box-shadow: 0 0 0 3px rgba(91, 127, 255, 0.15);
@@ -1260,14 +1274,7 @@ h1, h2, h3, h4 { letter-spacing: -0.01em; }
 .ds-name i.fa-bolt { color: var(--accent); }
 .ds-name i.fa-star { color: var(--accent2); }
 .ds-meta { font-variant-numeric: tabular-nums; }
-.ds-slot { grid-column: 1 / 4; padding: 0.35rem 0.45rem; font-size: 0.74rem; }
 .ds-remove { width: 28px; height: 28px; display: grid; place-items: center; }
-/* The slot value is the one control in the row with real consequences, so the
-   selected slot gets colour instead of being indistinguishable from a label. */
-.ds-slot option[value="champion"] { color: var(--rarity-champion); font-weight: 600; }
-.ds-slot option[value="evolution"] { color: var(--accent); font-weight: 600; }
-.ds-slot option[value="hero"] { color: var(--accent2); font-weight: 600; }
-.ds-slot option[value="wild"] { color: var(--success); font-weight: 600; }
 
 .ds-elixir {
   grid-column: 1 / 4; display: grid; align-items: center;
@@ -1365,7 +1372,6 @@ h1, h2, h3, h4 { letter-spacing: -0.01em; }
 }
 .btn-primary:hover { color: #0e0f1a; }
 .ds-remove:hover { background: rgba(224, 74, 90, 0.16); border-color: rgba(224, 74, 90, 0.5); }
-.deck-slot .ds-slot:focus-visible { outline-offset: 1px; }
 .pick-list .pick:focus-visible, .deck-slots .ds-remove:focus-visible { outline-offset: -2px; }
 
 /* --- 10. 390px containment: nothing may exceed the viewport --- */
@@ -1396,16 +1402,11 @@ h1, h2, h3, h4 { letter-spacing: -0.01em; }
   /* 36px + 1fr + 28px removed button left the name ~70px wide at 390px.
      The name now spans under the image so it never truncates. */
   .deck-slot {
-    grid-template-columns: 36px minmax(0, 1fr) 28px;
-    grid-template-areas: "img name rm" "slot slot slot" "badges badges badges" "elixir elixir elixir";
+    grid-template-columns: 36px minmax(0, 1fr) auto 28px;
     row-gap: 0.4rem;
   }
-  .deck-slot img { grid-area: img; width: 36px; height: 53.05px; }
-  .ds-info { grid-area: name; }
-  .ds-remove { grid-area: rm; }
-  .ds-slot { grid-area: slot; grid-column: 1 / -1; }
-  .ds-badges { grid-area: badges; grid-column: 1 / -1; }
-  .ds-elixir { grid-area: elixir; grid-column: 1 / -1; }
+  .deck-slot img { width: 36px; height: 53.05px; }
+  .ds-slotchip { font-size: 0.55rem; padding: 2px 6px; }
   .ds-name { white-space: normal; overflow: visible; }
   .card-n { min-height: 0; font-size: 0.72rem; }
   .card-rarity { font-size: 0.55rem; }
@@ -1707,7 +1708,7 @@ h1, h2, h3, h4 { letter-spacing: -0.01em; }
 /* --- 15. Touch targets: nothing tappable under 44px on a phone --- */
 @media (max-width: 700px) {
   .deck-actions .btn-secondary, .bd-use { min-height: 44px; }
-  .tower-pick select, .sugg-head select, .ds-slot { min-height: 44px; }
+  .tower-pick select, .sugg-head select { min-height: 44px; }
   .invest-row { min-height: 44px; }
   /* The remove button stays visually small so the slot grid keeps its
      proportions, but the tappable area is the full 44px around it. */

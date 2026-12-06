@@ -812,28 +812,29 @@ function autoAssignCurrentDeck() {
   });
 }
 
-// Slot picker. Special slots that another card already occupies are marked,
-// and the slots this card cannot legally fill are greyed out rather than
-// removed — you can still try, the rule check explains what went wrong.
 var pickFilterInputEl = document.getElementById("pick-filter");
 pickFilterInputEl && pickFilterInputEl.addEventListener("input", function() {
   pickFilter = pickFilterInputEl.value;
   renderPickList(pickFilter);
 });
 
-function slotOptions(sel, name) {
-  var taken = {};
-  currentDeck.forEach(function(d) { if (d.slot && d.slot !== "normal" && d.name !== name) taken[d.slot] = true; });
-  var f = name ? cardFlags(deckIndex()[name] || {}) : null;
-  return SLOT_RULES.slots.map(function(s) {
-    var legal = !f || slotFits(f, s);
-    var suffix = "";
-    if (s !== "normal" && taken[s]) suffix = " (taken)";
-    else if (s !== "normal" && !legal) suffix = " (n/a)";
-    return '<option value="' + s + '"' + (s === sel ? " selected" : "") + (suffix ? ' class="ds-slot-dim"' : "") + ">" +
-      s + (suffix ? " " + suffix : "") + "</option>";
-  }).join("");
-}
+// Slots are locked, not moddable: the three special slots fill themselves
+// (evolution slot for evolutions, hero slot for heroes/champions, wild for
+// either), and a card's slot is shown as a fixed chip. To re-seat a card,
+// remove it and pick it again — pickSlotFor() seats it into whatever slot is
+// free. A manual <select> per card only ever produced illegal combinations.
+var SLOT_CHIP_LABEL = {
+  evolution: "evolution slot",
+  hero: "hero slot",
+  wild: "wild slot",
+  normal: "normal slot",
+};
+var SLOT_CHIP_TITLE = {
+  evolution: "Evolution slot — the evolved form is active here",
+  hero: "Hero slot — hero or champion ability active here",
+  wild: "Wild slot — accepts a champion, hero or evolution",
+  normal: "Normal slot — plays as the plain card",
+};
 
 // --------------- Pick list ---------------
 // The card picker under the deck. `filter` accepts free text (card name, role,
@@ -929,17 +930,6 @@ deckStatsEl && deckStatsEl.addEventListener("toggle", function(e) {
   if (more) deckDetailsOpen = more.open;
 }, true);
 
-// What the slot picker controls, restated on the control itself.
-function slotSelectLabel(sel) {
-  var COPY = {
-    normal: "Normal slot — plays as a plain card",
-    evolution: "Evolution slot — evolved form active",
-    hero: "Hero slot — hero or champion active",
-    wild: "Wild slot — accepts a champion, hero or evolution",
-  };
-  return COPY[sel] || sel;
-}
-
 // The three things you do here, in order, with the first unmet step marked as
 // current so the tab answers "what do I do first?" without a tooltip.
 var DECK_STEPS = [
@@ -1023,10 +1013,10 @@ function renderDeckBuilder() {
         '<div class="ds-meta">' + (c && c.owned ? "Lv" + c.level : "not owned") +
           " · " + (cost != null ? cost + "⚡" : "?⚡") + "</div>" +
       "</div>" +
+      '<span class="ds-slotchip s-' + slot + '" title="' + (SLOT_CHIP_TITLE[slot] || slot) + '">' +
+        (SLOT_CHIP_LABEL[slot] || slot) + "</span>" +
       '<button class="ds-remove" data-i="' + i + '" title="Remove ' + d.name + ' from the deck" aria-label="Remove ' + d.name + ' from the deck">' +
         '<i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
-      '<select class="ds-slot" data-i="' + i + '" title="' + slotSelectLabel(slot) +
-        '" aria-label="Slot for ' + d.name + '">' + slotOptions(d.slot, d.name) + "</select>" +
       (badges ? '<div class="ds-badges">' + badges + "</div>" : "") +
       '<div class="ds-elixir' + (cost != null && cost <= 2 ? " cheap" : "") + '">' +
         '<span class="ds-elixir-track"><i style="width:' + (cost != null ? Math.round(cost / 10 * 100) : 0) + '%"></i></span>' +
@@ -1765,8 +1755,16 @@ function renderSuggestions() {
         (a.modes.length > 1 ? stat("modes", a.modes.join(" · ")) : "") +
       "</div>" +
       '<div class="sugg-cards">' + a.cards.map(function(n) {
-        var on = idx[n] && idx[n].owned;
-        return '<span class="chip ' + (on ? "chip-on" : "chip-off") + '">' + n + (on ? "" : " +") + "</span>";
+        var c = idx[n];
+        var on = c && c.owned;
+        if (!on) return '<span class="chip chip-off" title="Not owned — unlock to complete the deck">' + n + " +</span>";
+        // Level per card, not just an average: a deck is only "optimal" when
+        // every card sits at max, and an average hides the two Lv14 cards.
+        var max = (typeof MAX_LEVELS !== "undefined" && MAX_LEVELS[(c.rarity || "").toLowerCase()]) || c.maxLevel || 16;
+        var maxed = c.level >= max;
+        return '<span class="chip ' + (maxed ? "chip-on" : "chip-unmaxed") + '" title="' + n + " Lv" + c.level +
+          (maxed ? " — maxed" : " — " + (max - c.level) + " level" + (max - c.level === 1 ? "" : "s") + " below max (Lv" + max + ")") + '">' +
+          n + ' <b>Lv' + c.level + "</b></span>";
       }).join("") + "</div>" +
       keyFlag(a) +
       activatesLine(a, idx) +
@@ -2154,17 +2152,13 @@ deckResetBtn.addEventListener("click", function() {
   }
 });
 
-deckSlotsEl.addEventListener("change", function(e) {
-  var i = e.target.dataset.i;
-  if (i === undefined || !currentDeck[i]) return;
-  currentDeck[i].slot = e.target.value;
-  renderDeckBuilder();
-});
-
 deckSlotsEl.addEventListener("click", function(e) {
   var btn = e.target.closest(".ds-remove");
   if (!btn) return;
   currentDeck.splice(Number(btn.dataset.i), 1);
+  // Slots are locked, so a freed special slot must refill itself — the next
+  // card that can activate there takes it, same as on deck load.
+  autoAssignCurrentDeck();
   renderDeckBuilder();
 });
 
