@@ -93,11 +93,14 @@ var battlesSummaryEl = document.getElementById("battles-summary");
 var battlesDecksEl   = document.getElementById("battles-decks");
 var battlesCardsEl   = document.getElementById("battles-cards");
 var battlesFacedEl   = document.getElementById("battles-faced");
+var battlesMatchupEl = document.getElementById("bat-matchup");
 var battlesListEl    = document.getElementById("battles-list");
 var battlesSrcEl     = document.getElementById("battles-src");
 var currentBattlelog = null;
 var battlelogTag     = null;
 var battlelogError   = null;
+var matchupSel       = null;   // opponent-deck signature whose matchup panel is open
+var lastFaced        = {};     // faced-deck key → group, from the latest renderBattles()
 
 // --------------- Init ---------------
 if (typeof DEFAULT_PLAYER_TAG !== "undefined" && DEFAULT_PLAYER_TAG) {
@@ -1787,6 +1790,7 @@ async function loadBattlelog(tag) {
   battlelogTag = tag;
   currentBattlelog = null;
   battlelogError = null;
+  matchupSel = null;
   try {
     var log = await apiFetch("/players/" + encodeURIComponent(tag) + "/battlelog");
     currentBattlelog = Array.isArray(log) ? log : [];
@@ -1846,6 +1850,7 @@ function renderBattles() {
     battlesSummaryEl.innerHTML = "";
     battlesDecksEl.innerHTML = battlesCardsEl.innerHTML = battlesFacedEl.innerHTML =
       battlesListEl.innerHTML = emptyBox + "Load a player to see their battle history.</div>";
+    battlesMatchupEl.innerHTML = "";
     return;
   }
   if (currentBattlelog === null) {
@@ -1853,6 +1858,7 @@ function renderBattles() {
     var loadingBox = '<div class="empty-state is-loading"><div class="spinner"></div>Loading battle history…</div>';
     battlesDecksEl.innerHTML = battlesCardsEl.innerHTML = battlesFacedEl.innerHTML =
       battlesListEl.innerHTML = loadingBox;
+    battlesMatchupEl.innerHTML = "";
     return;
   }
   if (battlelogError) {
@@ -1860,6 +1866,7 @@ function renderBattles() {
     battlesDecksEl.innerHTML = battlesCardsEl.innerHTML = battlesFacedEl.innerHTML =
       battlesListEl.innerHTML = emptyBox + "<strong>No battle history.</strong><br />" + battlelogError +
         "<br />Battlelogs are private for some players and only cover the last ~30 battles.</div>";
+    battlesMatchupEl.innerHTML = "";
     return;
   }
 
@@ -1869,6 +1876,7 @@ function renderBattles() {
     battlesDecksEl.innerHTML = battlesCardsEl.innerHTML = battlesFacedEl.innerHTML =
       battlesListEl.innerHTML = emptyBox + "<strong>No battles returned.</strong><br />" +
         "Play a ladder or challenge battle — the API returns the last ~30 once you have one.</div>";
+    battlesMatchupEl.innerHTML = "";
     return;
   }
 
@@ -1953,7 +1961,7 @@ function renderBattles() {
     "</div>";
   }).join("") || '<div class="empty-state">Not enough battles yet to rank cards (2+ games needed).</div>';
 
-  // ---- archetypes faced ----
+  // ---- decks faced (grouped by exact card set, keyed for the matchup panel) ----
   var sigs = {};
   if (typeof META_DECKS !== "undefined") {
     META_DECKS.forEach(function(d) { sigs[d.cards.slice().sort().join("|")] = d.name; });
@@ -1961,24 +1969,33 @@ function renderBattles() {
   var faced = {};
   rows.forEach(function(r) {
     var k = r.oppDeck.slice().sort().join("|");
-    var name = sigs[k] || "Off-meta deck";
-    var g = faced[name] || (faced[name] = { name: name, games: 0, wins: 0 });
+    var g = faced[k] || (faced[k] = {
+      key: k,
+      name: sigs[k] || "Off-meta deck",
+      cards: r.oppDeck.slice().sort(),
+      tower: r.oppTower || "",
+      games: 0, wins: 0,
+    });
     g.games++;
     if (r.win) g.wins++;
   });
+  lastFaced = faced;
+  if (matchupSel && !faced[matchupSel]) matchupSel = null;
   var facedList = Object.keys(faced).map(function(k) { return faced[k]; })
     .sort(function(a, b) { return b.games - a.games || (b.wins / b.games) - (a.wins / a.games); })
-    .slice(0, 8);
+    .slice(0, 10);
 
   battlesFacedEl.innerHTML = facedList.map(function(f) {
     var wr = Math.round(f.wins / f.games * 100);
     var cls = wr >= 55 ? " good" : (wr < 45 ? " bad" : "");
-    return '<div class="bat-faced-row' + cls + '">' +
+    return '<div class="bat-faced-row' + cls + (f.key === matchupSel ? " sel" : "") + '" data-key="' + f.key + '" title="Click for the how-to-beat-this-deck playbook">' +
       '<span class="bf-name">' + f.name + "</span>" +
       '<span class="bd-bar"><span class="bd-fill" style="width:' + wr + '%"></span></span>' +
       '<span class="bc-nums">' + record(f.games, f.wins) + "</span>" +
     "</div>";
-  }).join("") || '<div class="empty-state">No battles yet.</div>';
+  }).join("") + '<div class="bat-hint">Click a deck for its counter-playbook.</div>';
+
+  renderMatchupPanel();
 
   // ---- recent battles ----
   var recent = rows.slice().sort(function(a, b) { return b.time.localeCompare(a.time); }).slice(0, 12);
@@ -2000,6 +2017,94 @@ battlesDecksEl && battlesDecksEl.addEventListener("click", function(e) {
   if (!btn) return;
   applyDeck(btn.dataset.cards.split(","), btn.dataset.tower || null);
 });
+
+battlesFacedEl && battlesFacedEl.addEventListener("click", function(e) {
+  var row = e.target.closest(".bat-faced-row");
+  if (!row || !row.dataset.key) return;
+  matchupSel = matchupSel === row.dataset.key ? null : row.dataset.key;
+  renderBattles();
+});
+
+battlesMatchupEl && battlesMatchupEl.addEventListener("click", function(e) {
+  if (e.target.closest(".mu-close")) {
+    matchupSel = null;
+    renderBattles();
+    return;
+  }
+  var row = e.target.closest(".mu-counter");
+  if (row && row.dataset.name) {
+    // Same jump pattern as the upgrade-plan list: search the card in the collection.
+    searchInput.value = row.dataset.name;
+    statusFilter = "all";
+    statusSelect.value = "all";
+    switchTab("collection");
+    renderCards();
+    var el = cardGrid.querySelector(".card-item");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+});
+
+// The "how do I beat this deck" panel under Matchups you faced. Everything
+// is computed by matchupReport() in matchup.js — this only renders it.
+function renderMatchupPanel() {
+  if (!battlesMatchupEl) return;
+  var f = matchupSel ? lastFaced[matchupSel] : null;
+  if (!f || typeof matchupReport !== "function") { battlesMatchupEl.innerHTML = ""; return; }
+
+  var pool = mergedCards.filter(function(c) { return c.owned && c.type !== "tower"; });
+  var rep;
+  try { rep = matchupReport(f.cards, pool, deckCardObjs()); }
+  catch (e) { battlesMatchupEl.innerHTML = ""; return; }
+  if (!rep || rep.empty) { battlesMatchupEl.innerHTML = ""; return; }
+
+  var db = function(n) { return allCardsDb[n] || {}; };
+
+  var head = '<div class="mu-head">' +
+    '<span class="mu-title"><i class="fa-solid fa-chess-knight" aria-hidden="true"></i> ' + f.name + "</span>" +
+    (rep.label ? '<span class="mu-family">' + rep.label + "</span>" : "") +
+    '<span class="mu-record">your record: ' + record(f.games, f.wins) + "</span>" +
+    '<span class="mu-avg">' + rep.opp.avg.toFixed(1) + " avg elixir</span>" +
+    '<button class="mu-close" title="Close">&times;</button></div>';
+
+  var deckChips = '<div class="mu-deck">' + f.cards.map(function(n) {
+    return '<span class="chip mu-chip">' + n + "</span>";
+  }).join("") + (f.tower ? '<span class="chip mu-tower">tower ' + f.tower + "</span>" : "") + "</div>" +
+    (rep.why ? '<div class="mu-why">' + rep.why + "</div>" : "");
+
+  var playbook = rep.playbook.length
+    ? '<ol class="mu-playbook">' + rep.playbook.map(function(l) { return "<li>" + l + "</li>"; }).join("") + "</ol>"
+    : "";
+
+  var threats = rep.threats.map(function(t) {
+    return '<div class="mu-threat"><span class="mu-t-label">' + t.label + "</span>" +
+      '<span class="mu-t-cards">' + t.cards.map(function(n) { return '<span class="chip">' + n + "</span>"; }).join("") + "</span>" +
+      '<span class="mu-t-note">' + t.note + "</span></div>";
+  }).join("");
+
+  var gaps = rep.holes.map(function(h) {
+    return '<div class="mu-hole"><strong>' + h.label + "</strong> — " + h.detail + "</div>";
+  }).join("") + rep.openings.map(function(o) {
+    return '<div class="mu-opening">' + o + "</div>";
+  }).join("");
+
+  var counters = rep.counters.length
+    ? '<div class="mu-counters-title">Best answers you own</div><div class="mu-counters">' +
+      rep.counters.map(function(c) {
+        var img = proxyImg((db(c.name).iconUrls || {}).medium, c.name);
+        var beats = c.beats.slice(0, 3).map(function(b) {
+          return '<span class="mu-beat"><span class="chip">' + b.card + "</span> " + b.why + "</span>";
+        }).join("");
+        return '<div class="mu-counter" data-name="' + c.name + '" title="Find ' + c.name + ' in your collection">' +
+          (img ? '<img src="' + img + '" alt="" loading="lazy" />' : "") +
+          '<span class="mu-c-name">' + c.name + '</span><span class="mu-c-score">×' + c.score + "</span>" +
+          '<span class="mu-c-beats">' + beats + "</span></div>";
+      }).join("") + "</div>"
+    : '<div class="empty-state">None of your owned cards directly answer this deck — check the gaps above and consider a swap.</div>';
+
+  battlesMatchupEl.innerHTML = '<div class="mu-panel">' + head + deckChips + playbook +
+    '<div class="mu-cols"><div class="mu-threats">' + threats + gaps + "</div>" +
+    '<div class="mu-right">' + counters + "</div></div></div>";
+}
 
 battlesListEl && battlesListEl.addEventListener("click", function(e) {
   var row = e.target.closest(".bat-row");

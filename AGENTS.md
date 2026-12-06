@@ -36,6 +36,7 @@ card-roles.js      → CARD_ROLES — every card + tower troop mapped to role/ta
 meta-decks.js       → META_DECKS — validated archetypes with slot assignments
 deck-engine.js      → Pure deck logic (no DOM, no fetch): cardFlags, specialSlotsFor, assignSlots, fitsSpecialSlots, championsSeated, deckViolations, scoreArchetype, rankArchetypes, deckUpgradePlan
 deck-analysis.js    → Pure deck quality logic: DECK_CHECKS, analyzeDeck, deckArchetype, autofillDeck, swapSuggestions, upgradeValueList
+matchup.js          → Pure "how do I beat this deck" logic: matchupReport (threats, counters, holes, openings, playbook)
 app.js              → All UI logic depends on globals from above
 ```
 
@@ -53,6 +54,7 @@ app.js              → All UI logic depends on globals from above
 | `meta-decks.js` | ✅ | Archetype dataset with slot assignments + a self-check that runs under node |
 | `deck-engine.js` | ✅ | Deck legality + scoring — pure functions over the globals above |
 | `deck-analysis.js` | ✅ | Coverage checks, deck score/grade, autofill, swap ideas, upgrade value |
+| `matchup.js` | ✅ | Opponent-deck analysis: threats, owned-card counters, holes, openings, playbook |
 | `deck-rules.md` | ✅ | Verified deck-building rules (slots, ceilings, unlocks) with sources |
 | `tests/` | ✅ | `node --test tests/*.test.js` — data integrity, slot assignment, analysis over every META_DECKS list, autofill, swaps |
 | `cli.js` | ✅ | CLI upgrade snapshot tool (`node cli.js`) |
@@ -120,6 +122,8 @@ Tabs: `collection`, `deck`, `suggestions`, `battles`, `rules` — each maps to `
 | `renderSuggestions()` | app.js | Ranked archetypes with owned/missing chips and upgrade plan |
 | `loadBattlelog(tag)` | app.js | GET `/players/{tag}/battlelog`, cached by tag; sets `battlelogError` on failure |
 | `renderBattles()` | app.js | Battles tab: W-L/win rate/form metrics, decks you played, per-card WR, matchups faced, recent list |
+| `renderMatchupPanel()` | app.js | Renders the how-to-beat-this-deck panel from `matchupReport()` under Matchups you faced |
+| `matchupReport(oppNames, pool, deck)` | matchup.js | Threat groups, ranked owned counters (each with real beats), holes vs your deck, openings, synthesized playbook |
 | `cardFlags(merged)` | deck-engine.js | champion / evo-capable / evo-unlocked / hero-capable / role / level for one card |
 | `specialSlotsFor(flags)` | deck-engine.js | Slots a card can *activate* in: unlocked evo → evolution, hero-capable/champion → hero, any of those → wild. Locked evos → none |
 | `assignSlots(cards)` | deck-engine.js | Exhaustive slot assignment maximising active specials, champions seated first (greedy stranded an evo when an evo+hero card took the evolution slot) + overflow |
@@ -195,7 +199,9 @@ Clicking a free special slot in the deck identity block filters the pick list to
 
 ### Battles tab (own win rates)
 
-`#tab-battles` renders the official `GET /players/{tag}/battlelog` (the only win-rate source the Developer API offers — it publishes no meta stats; typically the last ~30 battles). `loadBattlelog()` is awaited at the end of `loadPlayer()` and cached by tag; on a 403/404/error it shows an empty state instead of breaking the page. Sections: five metric cells (games, win rate, record, form streak, avg crowns), **Decks you played** grouped by card set with grade via `analyzeDeck` + a **Use** button, **Card win rate** (2+ games), **Matchups you faced** (opponent deck signatures matched against `META_DECKS`, else "Off-meta deck"), and **Recent battles** (click a row to load that deck). Result = `team[0].crowns` vs `opponent[0].crowns` (the API returns no `result` field).
+`#tab-battles` renders the official `GET /players/{tag}/battlelog` (the only win-rate source the Developer API offers — it publishes no meta stats; typically the last ~30 battles). `loadBattlelog()` is awaited at the end of `loadPlayer()` and cached by tag; on a 403/404/error it shows an empty state instead of breaking the page. Sections: five metric cells (games, win rate, record, form streak, avg crowns), **Decks you played** grouped by card set with grade via `analyzeDeck` + a **Use** button, **Card win rate** (2+ games), **Matchups you faced** (grouped by exact opponent card set, named from `META_DECKS` when it matches), and **Recent battles** (click a row to load that deck). Result = `team[0].crowns` vs `opponent[0].crowns` (the API returns no `result` field).
+
+**Matchup playbook.** Clicking a faced deck opens a panel built entirely by `matchupReport()` in `matchup.js` (pure, tested in `tests/matchup.test.js`): the opponent deck's family via `deckArchetype()` over pseudo cards (elixir from `CARD_ROLES.cycle`), threat groups (win condition, tanks, **air pressure = cards flagged `flyer`**, swarms, big/small spells, buildings), the player's top-8 owned counters ranked by answered-threat weight — every counter carries real `beats` entries ("air answer", "splash clears the swarm", "tank killer", "building pulls and kites", "air — buildings can't hit it"), **holes** measured against the *current deck* only, **openings** (no anti-air / no splash / no spells / heavy avg elixir), and a synthesized playbook that names only cards present in either deck. `CARD_ROLES.air` means "can attack air" (defence) — `flyer` means "IS an air unit"; the two must never be mixed (Archers are a ground answer, Balloon is `air: false` but flies). Clicking a counter row jumps to that card in the collection.
 
 ### Deck Rules (verified — full version in `deck-rules.md`)
 
@@ -321,7 +327,7 @@ Then open `http://localhost:8090/`. Opening `index.html` directly does NOT work 
 ## Common Tasks
 
 - **Add a card role/tag**: edit `CARD_ROLES` in `card-roles.js` — the suggestion engine reads `role`, `tags`, `air`, `splash`, `targeting`, `cycle`
-- **Fix an `air`/`splash` flag**: `air` must be true when the card is a genuine air *answer*, which includes spawners whose troops attack air (Goblin Hut → Spear Goblins, Furnace → Fire Spirits both count; Suspicious Bush spawns ground-only Bush Goblins and must stay `air: false`). A wrong `air: true` silently inflates deck grades via the anti-air coverage check and the +6 air-answers score — verify against the card's in-game "Targets" stat before flipping, in both directions. — it drives the anti-air coverage check and the +6 air-answers score, so a wrong `air: true` silently inflates deck grades. Verify against the card's in-game "Targets" stat before flipping.
+- **Fix an `air`/`splash`/`flyer` flag**: edit `CARD_ROLES` in `card-roles.js` — `air` must be true when the card is a genuine air *answer*, which includes spawners whose troops attack air (Goblin Hut → Spear Goblins, Furnace → Fire Spirits both count; Suspicious Bush spawns ground-only Bush Goblins and must stay `air: false`). A wrong `air: true` silently inflates deck grades via the anti-air coverage check and the +6 air-answers score — verify against the card's in-game "Targets" stat before flipping, in both directions. `flyer` (optional, default false) marks cards that ARE air units — it drives the matchup panel's air-pressure threat and counter/opening logic; a new flying card needs `flyer: true` or the analyzer will not see the threat. `air` and `flyer` are independent: Balloon is `air: false, flyer: true`; Archers are `air: true, flyer: false`.
 - **Change a coverage check**: edit `DECK_CHECKS` in `deck-analysis.js` — the weights must keep summing to 100 (the score is the sum of passing weights) and the Rules tab's score table is generated from the same array.
 - **Add an archetype**: append to `META_DECKS` in `meta-decks.js`; the self-check at the bottom of that file runs under `node meta-decks.js` and throws on slot illegality
 - **Add a hero**: append to `HEROES` in `card-data.js` AND the table in `deck-rules.md` — the API can't confirm hero releases, so both are hand-maintained

@@ -1,5 +1,5 @@
 // Loads the browser globals (card-data → card-roles → meta-decks →
-// deck-engine → deck-analysis) into one vm context, in index.html order,
+// deck-engine → deck-analysis → matchup) into one vm context, in index.html order,
 // so the pure deck logic can be tested under node with no DOM.
 // app.js is DOM-bound and is not loaded; the two helpers the pure files
 // borrow from it (cardsForNext / goldForNext) are stubbed below.
@@ -9,7 +9,7 @@ const path = require("path");
 const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
-const FILES = ["card-data.js", "card-roles.js", "meta-decks.js", "deck-engine.js", "deck-analysis.js"];
+const FILES = ["card-data.js", "card-roles.js", "meta-decks.js", "deck-engine.js", "deck-analysis.js", "matchup.js"];
 
 function load() {
   const ctx = vm.createContext({ console });

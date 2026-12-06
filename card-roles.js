@@ -6,7 +6,11 @@
 
    role   — deck-function label (win-condition and spell are
             load-bearing for scoring; the rest are badges)
-   air    — can attack air troops
+   air    — can attack air troops (a DEFENCE capability — Archers
+            are ground but air:true; Balloon is air but air:false)
+   flyer  — the card itself is an air unit (only flying troops and
+            air-riding win conditions carry it; ground cards omit it).
+            Do not confuse with `air`.
    splash — damages multiple units at once
    cycle  — elixir cost (used for the cycle-average bonus)
    tags   — archetype tags matched against META_DECKS
@@ -19,7 +23,7 @@ var CARD_ROLES = {
   "Knight":          { role: "tank",          air: false,  splash: true,  cycle: 3, tags: ["tank", "splash"] },
   "Archers":         { role: "air-defense",   air: true,  splash: false, cycle: 3, tags: ["air-defense"] },
   "Goblins":         { role: "cycle",         air: false,  splash: false, cycle: 2, tags: ["cycle", "log-bait"] },
-  "Minions":         { role: "air-attack",    air: true,  splash: false, cycle: 3, tags: ["tank-killer","air-attack", "cycle"] },
+  "Minions":         { role: "air-attack",    air: true,  splash: false, cycle: 3, tags: ["tank-killer","air-attack", "cycle"], flyer: true },
   "Barbarians":      { role: "splash",        air: false,  splash: true,  cycle: 5, tags: ["splash", "ground-defense"] },
   "Skeletons":       { role: "cycle",         air: false,  splash: false, cycle: 1, tags: ["cycle", "log-bait"] },
   "Bomber":          { role: "splash",        air: false, splash: true,  cycle: 2, tags: ["splash", "building-target"] },
@@ -28,12 +32,12 @@ var CARD_ROLES = {
   "Fire Spirit":     { role: "cycle",         air: true,  splash: false, cycle: 1, tags: ["cycle", "log-bait"] },
   "Goblin Gang":     { role: "swarm",         air: true,  splash: false, cycle: 3, tags: ["log-bait", "cycle"] },
   "Elite Barbarians":{ role: "splash",        air: false,  splash: true,  cycle: 6, tags: ["splash", "push"] },
-  "Bats":            { role: "air-attack",    air: true,  splash: false, cycle: 2, tags: ["tank-killer","air-attack", "cycle"] },
+  "Bats":            { role: "air-attack",    air: true,  splash: false, cycle: 2, tags: ["tank-killer","air-attack", "cycle"], flyer: true },
   "Royal Recruits":  { role: "building",      air: false,  splash: false, cycle: 7, tags: ["building", "control", "air-defense"] },
   "Skeleton Barrel": { role: "win-condition", air: false, splash: false, cycle: 3, tags: ["win-condition", "building-target", "log-bait"] },
   "Firecracker":     { role: "splash",        air: true,  splash: true,  cycle: 3, tags: ["splash", "air-defense", "cycle"] },
   "Electro Spirit":  { role: "cycle",         air: false,  splash: false, cycle: 1, tags: ["cycle", "control"] },
-  "Minion Horde":    { role: "air-attack",    air: true,  splash: true,  cycle: 5, tags: ["tank-killer","air-attack", "splash"] },
+  "Minion Horde":    { role: "air-attack",    air: true,  splash: true,  cycle: 5, tags: ["tank-killer","air-attack", "splash"], flyer: true },
   "Zap":             { role: "spell",         air: true,  splash: true,  cycle: 2, tags: ["spell", "control"] },
   "Giant Snowball":  { role: "spell",         air: true,  splash: false, cycle: 2, tags: ["spell", "control"] },
   "Royal Delivery":  { role: "spell",         air: false, splash: true,  cycle: 3, tags: ["spell", "building-target"] },
@@ -46,7 +50,7 @@ var CARD_ROLES = {
   "Berserker":       { role: "cycle",         air: false,  splash: false, cycle: 2, tags: ["cycle", "push"] },
   "Royal Giant":     { role: "win-condition", air: false, splash: false, cycle: 6, tags: ["win-condition", "building-target", "siege"] },
   "Rascals":         { role: "support",       air: true,  splash: false, cycle: 5, tags: ["support", "splash"] },
-  "Skeleton Dragons":{ role: "air-attack",    air: true,  splash: false, cycle: 4, tags: ["air-attack", "cycle"] },
+  "Skeleton Dragons":{ role: "air-attack",    air: true,  splash: false, cycle: 4, tags: ["air-attack", "cycle"], flyer: true },
 
   // ── Rare ──
   "Giant":           { role: "win-condition", air: false, splash: false, cycle: 5, tags: ["win-condition", "beatdown", "building-target"] },
@@ -57,10 +61,10 @@ var CARD_ROLES = {
   "Hog Rider":       { role: "win-condition", air: false, splash: false, cycle: 4, tags: ["win-condition", "cycle", "building-target", "hog"] },
   "Three Musketeers":{ role: "win-condition", air: true,  splash: false, cycle: 9, tags: ["win-condition", "siege", "splash"] },
   "Ice Golem":       { role: "tank",          air: false,  splash: false, cycle: 2, tags: ["cycle", "tank", "control"] },
-  "Mega Minion":     { role: "air-defense",   air: true,  splash: false, cycle: 3, tags: ["tank-killer","air-defense", "cycle"] },
+  "Mega Minion":     { role: "air-defense",   air: true,  splash: false, cycle: 3, tags: ["tank-killer","air-defense", "cycle"], flyer: true },
   "Dart Goblin":     { role: "air-defense",   air: true,  splash: false, cycle: 3, tags: ["air-defense", "building-target"] },
   "Zappies":         { role: "air-defense",   air: true,  splash: false, cycle: 4, tags: ["air-defense", "control"] },
-  "Flying Machine":  { role: "win-condition", air: true, splash: false, cycle: 4, tags: ["win-condition", "building-target", "siege"] },
+  "Flying Machine":  { role: "win-condition", air: true, splash: false, cycle: 4, tags: ["win-condition", "building-target", "siege"], flyer: true },
   "Elixir Golem":    { role: "win-condition", air: false, splash: false, cycle: 3, tags: ["win-condition", "beatdown", "building-target"] },
   "Battle Healer":   { role: "support",       air: false,  splash: false, cycle: 4, tags: ["support", "air-defense"] },
   "Goblin Demolisher":{ role: "win-condition", air: false, splash: false, cycle: 4, tags: ["win-condition", "building-target"] },
@@ -84,11 +88,11 @@ var CARD_ROLES = {
 
   // ── Epic ──
   "P.E.K.K.A":       { role: "tank-killer",   air: false, splash: false, cycle: 7, tags: ["tank-killer"] },
-  "Balloon":         { role: "win-condition", air: false, splash: false, cycle: 5, tags: ["win-condition", "beatdown", "building-target", "balloon"] },
+  "Balloon":         { role: "win-condition", air: false, splash: false, cycle: 5, tags: ["win-condition", "beatdown", "building-target", "balloon"], flyer: true },
   "Witch":           { role: "swarm",         air: true, splash: true,  cycle: 5, tags: ["swarm", "splash"] },
   "Golem":           { role: "win-condition", air: false, splash: false, cycle: 8, tags: ["win-condition", "beatdown", "building-target", "golem"] },
   "Skeleton Army":   { role: "swarm",         air: false,  splash: false, cycle: 3, tags: ["swarm", "tank-killer"] },
-  "Baby Dragon":     { role: "splash",        air: true,  splash: true,  cycle: 4, tags: ["splash", "air-attack"] },
+  "Baby Dragon":     { role: "splash",        air: true,  splash: true,  cycle: 4, tags: ["splash", "air-attack"], flyer: true },
   "Prince":          { role: "tank-killer",   air: false,  splash: false, cycle: 5, tags: ["tank-killer", "push"] },
   "Giant Skeleton":  { role: "win-condition", air: false,  splash: false, cycle: 6, tags: ["win-condition", "push"] },
   "Guards":          { role: "support",       air: false,  splash: true,  cycle: 3, tags: ["support", "splash", "control"] },
@@ -114,7 +118,7 @@ var CARD_ROLES = {
   "Void":            { role: "spell",         air: true,  splash: false, cycle: 5, tags: ["spell", "control"] },
   "Goblin Curse":    { role: "spell",         air: true,  splash: false, cycle: 2, tags: ["spell", "control"] },
   "Vines":           { role: "spell",         air: true,  splash: false, cycle: 3, tags: ["spell", "control"] },
-  "Electro Dragon":  { role: "splash",        air: true,  splash: true,  cycle: 5, tags: ["splash", "air-attack"] },
+  "Electro Dragon":  { role: "splash",        air: true,  splash: true,  cycle: 5, tags: ["splash", "air-attack"], flyer: true },
   "Wall Breakers":   { role: "win-condition", air: false, splash: false, cycle: 2, tags: ["win-condition", "log-bait", "building-target"] },
   "Royal Hogs":      { role: "win-condition", air: false, splash: false, cycle: 5, tags: ["win-condition", "building-target", "hog"] },
   "Goblin Giant":    { role: "win-condition", air: false, splash: false, cycle: 6, tags: ["win-condition", "beatdown", "building-target"] },
@@ -123,12 +127,12 @@ var CARD_ROLES = {
   "Electro Giant":   { role: "win-condition", air: false, splash: false, cycle: 7, tags: ["win-condition", "beatdown", "building-target"] },
 
   // ── Legendary ──
-  "Ice Wizard":      { role: "control",       air: true,  splash: false, cycle: 3, tags: ["control", "air-defense"] },
+  "Ice Wizard":      { role: "control",       air: true,  splash: false, cycle: 3, tags: ["control", "air-defense"], flyer: true },
   "Princess":        { role: "control",       air: true,  splash: false, cycle: 3, tags: ["control", "siege"] },
-  "Lava Hound":      { role: "win-condition", air: false,  splash: false, cycle: 7, tags: ["win-condition", "beatdown", "air-only"] },
+  "Lava Hound":      { role: "win-condition", air: false,  splash: false, cycle: 7, tags: ["win-condition", "beatdown", "air-only"], flyer: true },
   "Miner":           { role: "win-condition", air: false, splash: false, cycle: 3, tags: ["win-condition", "control", "building-target"] },
   "Sparky":          { role: "win-condition", air: false,  splash: true,  cycle: 6, tags: ["win-condition", "splash", "beatdown"] },
-  "Electro Wizard":  { role: "control",       air: true,  splash: false, cycle: 4, tags: ["control", "air-defense"] },
+  "Electro Wizard":  { role: "control",       air: true,  splash: false, cycle: 4, tags: ["control", "air-defense"], flyer: true },
   "Bandit":          { role: "tank-killer",   air: false, splash: false, cycle: 3, tags: ["tank-killer", "push"] },
   "Night Witch":     { role: "support",       air: false, splash: false, cycle: 4, tags: ["support", "swarm"] },
   "Royal Ghost":     { role: "push",          air: false, splash: true,  cycle: 3, tags: ["push", "splash"] },
@@ -136,14 +140,14 @@ var CARD_ROLES = {
   "Fisherman":       { role: "control",       air: false,  splash: false, cycle: 3, tags: ["control"] },
   "Magic Archer":    { role: "win-condition", air: true,  splash: false, cycle: 4, tags: ["win-condition", "siege", "building-target", "xbow"] },
   "Mother Witch":    { role: "support",       air: false,  splash: false, cycle: 4, tags: ["support", "swarm"] },
-  "Phoenix":         { role: "win-condition", air: true,  splash: false, cycle: 4, tags: ["win-condition", "air-attack"] },
+  "Phoenix":         { role: "win-condition", air: true,  splash: false, cycle: 4, tags: ["win-condition", "air-attack"], flyer: true },
   "Goblin Machine":  { role: "win-condition", air: false, splash: false, cycle: 5, tags: ["win-condition", "building-target"] },
   "Ronin":           { role: "tank-killer",   air: false, splash: false, cycle: 5, tags: ["tank-killer"] },
   "Spirit Empress":  { role: "support",       air: true,  splash: false, cycle: 6, tags: ["support", "cycle"] },
   "The Log":         { role: "spell",         air: false, splash: false, cycle: 2, tags: ["spell", "log-bait"] },
   "Graveyard":       { role: "win-condition", air: false,  splash: false, cycle: 5, tags: ["win-condition", "swarm", "building-target", "graveyard"] },
   "Mega Knight":     { role: "splash",        air: false,  splash: true,  cycle: 7, tags: ["splash", "air-defense", "control"] },
-  "Inferno Dragon":  { role: "tank-killer",   air: true,  splash: false, cycle: 4, tags: ["tank-killer", "air-defense"] },
+  "Inferno Dragon":  { role: "tank-killer",   air: true,  splash: false, cycle: 4, tags: ["tank-killer", "air-defense"], flyer: true },
 
   // ── Champions ──
   "Mighty Miner":    { role: "win-condition", air: false, splash: false, cycle: 4, tags: ["win-condition", "control", "building-target"] },
