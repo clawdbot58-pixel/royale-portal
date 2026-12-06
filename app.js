@@ -192,9 +192,25 @@ async function apiFetch(path) {
     throw new Error("Network error — is serve.py running? (" + e.message + ")");
   }
   if (!resp.ok) {
+    // Surface the API's own reason — 403s carry machine-readable details
+    // (accessDenied.invalidIp names the rejected IP) that the generic
+    // message throws away and the developer portal needs verbatim.
+    var detail = "";
+    try {
+      var body = await resp.json();
+      if (body && (body.message || body.reason)) {
+        detail = " — " + (body.reason ? body.reason + ": " : "") + (body.message || "");
+      }
+    } catch (e) { /* non-JSON error body */ }
     if (resp.status === 404) throw new Error("Player not found. Check the tag.");
-    if (resp.status === 403) throw new Error("API key rejected or rate-limited.");
-    throw new Error("API error " + resp.status);
+    if (resp.status === 403) {
+      if (/invalidIp/i.test(detail)) {
+        throw new Error("API key is IP-locked and this machine's IP was rejected" + detail +
+          ". Add that IP (or allow any IP) in your allowlist at developer.clashroyale.com.");
+      }
+      throw new Error("API key rejected or rate-limited" + detail);
+    }
+    throw new Error("API error " + resp.status + detail);
   }
   return resp.json();
 }
