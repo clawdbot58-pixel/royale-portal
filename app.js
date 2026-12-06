@@ -99,6 +99,7 @@ var battlesSrcEl     = document.getElementById("battles-src");
 var currentBattlelog = null;
 var battlelogTag     = null;
 var battlelogError   = null;
+var deckPinned       = {};    // name → true: cards Auto-fill must keep (deckai-style pin)
 var matchupSel       = null;   // opponent-deck signature whose matchup panel is open
 var lastFaced        = {};     // faced-deck key → group, from the latest renderBattles()
 
@@ -1015,6 +1016,10 @@ function renderDeckBuilder() {
       "</div>" +
       '<span class="ds-slotchip s-' + slot + '" title="' + (SLOT_CHIP_TITLE[slot] || slot) + '">' +
         (SLOT_CHIP_LABEL[slot] || slot) + "</span>" +
+      '<button class="ds-pin' + (deckPinned[d.name] ? " pinned" : "") + '" data-name="' + d.name + '" title="' +
+        (deckPinned[d.name] ? "Unpin " + d.name + " — Auto-fill may replace it" :
+          "Pin " + d.name + " — Auto-fill keeps it and builds the rest around it") + '" aria-label="Pin ' + d.name + '">' +
+        '<i class="fa-solid fa-thumbtack" aria-hidden="true"></i></button>' +
       '<button class="ds-remove" data-i="' + i + '" title="Remove ' + d.name + ' from the deck" aria-label="Remove ' + d.name + ' from the deck">' +
         '<i class="fa-solid fa-xmark" aria-hidden="true"></i></button>' +
       (badges ? '<div class="ds-badges">' + badges + "</div>" : "") +
@@ -1351,9 +1356,18 @@ function renderDeckStats(cards) {
       "</div>"
     : "";
 
+  // The equipped tower is a permanent 9th unit — say what it contributes so
+  // the coverage checks below can be read in its light.
+  var ti = currentTower && typeof TOWER_TROOP_INFO !== "undefined" ? TOWER_TROOP_INFO[currentTower] : null;
+  var towerHtml = ti
+    ? '<div class="ds-tower"><i class="fa-solid fa-chess-rook" aria-hidden="true"></i> ' +
+      "<strong>" + currentTower + "</strong> — " + ti.note + "</div>"
+    : "";
+
   html += '<div class="ds-identity">' +
     '<h4>Deck identity</h4>' +
     archHtml +
+    towerHtml +
     (plan ? '<div class="ds-plan"><b>Your plan</b> — ' + plan + "</div>" : "") +
     '<div class="ds-verdict ' + verdictCls + '">' + verdict + "</div>" +
     (best && best.overlap >= 4
@@ -1462,6 +1476,7 @@ deckAnalysisEl && deckAnalysisEl.addEventListener("click", function(e) {
 
 // Load a whole archetype (or an autofill result) into the builder.
 function applyDeck(names, tower) {
+  deckPinned = {};                 // pins belong to the deck being edited
   currentDeck = names.map(function(n) { return { name: n, slot: "normal" }; });
   var objs = deckCardObjs();
   var assigned = assignSlots(objs);
@@ -2183,6 +2198,7 @@ towerSelect.addEventListener("change", function() { currentTower = towerSelect.v
 
 deckResetBtn.addEventListener("click", function() {
   if (currentPlayerData && currentPlayerData.currentDeck) {
+    deckPinned = {};
     currentDeck = currentPlayerData.currentDeck.map(function(c) {
       return { name: String(c.name).trim(), slot: "normal" };
     });
@@ -2213,9 +2229,24 @@ pickListEl.addEventListener("click", function(e) {
 deckAutofillBtn.addEventListener("click", function() {
   var pool = mergedCards.filter(function(c) { return c.owned && c.type !== "tower"; });
   if (!pool.length) return;
-  var built = autofillDeck(pool);
+  // Pinned cards pre-seed the build; the greedy fill works the remaining
+  // slots around them and never trades a pin away.
+  var fixed = currentDeck
+    .filter(function(d) { return deckPinned[d.name]; })
+    .map(function(d) { return deckIndex()[d.name]; })
+    .filter(Boolean);
+  var built = autofillDeck(pool, fixed);
   if (!built.length) return;
   currentDeck = built;
+  renderDeckBuilder();
+});
+
+deckSlotsEl.addEventListener("click", function(e) {
+  var pin = e.target.closest(".ds-pin");
+  if (!pin) return;
+  var name = pin.dataset.name;
+  if (deckPinned[name]) delete deckPinned[name];
+  else deckPinned[name] = true;
   renderDeckBuilder();
 });
 

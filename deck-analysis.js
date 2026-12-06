@@ -151,7 +151,11 @@ function deckFamilyOf(cards) {
 // like, not against an idealised all-rounder: the family comes from
 // deckArchetype() (composition only, no META_DECKS lookup). Callers may
 // pin the family with `softFamily` when grading a hypothetical variant.
-function deckChecks(cards, softFamily) {
+// `tower` (optional) is the equipped tower troop name. The tower is a
+// permanent 9th unit that hits air, so it adds a little credit to the
+// anti-air check — but it is one static defender, never a rotation answer,
+// so its credit (TOWER_TROOP_INFO.airCredit) can never flip the check alone.
+function deckChecks(cards, softFamily, tower) {
   var cov = deckCoverage(cards);
   var avg = cov.count ? cov.elixir / cov.count : 0;
   var cyc = cycleCost(cards);
@@ -178,6 +182,11 @@ function deckChecks(cards, softFamily) {
           var cr = airAnswerCredit(c.name);
           if (cr > 0) { airCredits.push(c.name + " " + airCreditLabel(cr)); airScore += cr; }
         });
+        var ti = tower && typeof TOWER_TROOP_INFO !== "undefined" && TOWER_TROOP_INFO[tower];
+        if (ti && ti.airCredit) {
+          airCredits.push(tower + " " + airCreditLabel(ti.airCredit) + " (tower)");
+          airScore += ti.airCredit;
+        }
         ok = airScore >= AIR_CREDIT_THRESHOLD;
         detail = airCredits.length
           ? airCreditLabel(airScore) + " / " + AIR_CREDIT_THRESHOLD + " · " + airCredits.join(" + ") +
@@ -193,15 +202,29 @@ function deckChecks(cards, softFamily) {
         detail = cov.big.length ? names(cov.big) : "no 4+⚡ spell";
         break;
       case "tankkill":
-        ok = cov.tankkill.length >= 1;
-        detail = cov.tankkill.length ? names(cov.tankkill) : "nothing shreds tanks";
+        // Dagger Duchess' burst counts as a fraction of a dedicated tank
+        // killer — she shreds tanks but is melee and dies to kites.
+        var tkExtra = tower && typeof TOWER_TROOP_INFO !== "undefined" &&
+          TOWER_TROOP_INFO[tower] && TOWER_TROOP_INFO[tower].tankKill;
+        ok = cov.tankkill.length >= 1 || !!tkExtra;
+        detail = cov.tankkill.length ? names(cov.tankkill)
+          : (tkExtra ? tower + " (tower burst)" : "nothing shreds tanks");
         break;
       case "splash":
         // Splash is area damage — a splash SPELL (Poison) damages multiple
         // units just as much as a splash troop does, so it counts too.
+        // Cannoneer's arena splash covers the gap on its own.
         var splashers = cov.splash.concat(cov.aoeSpells);
         ok = splashers.length >= 1;
-        detail = splashers.length ? names(splashers) : "single-target only";
+        detail = splashers.length ? names(splashers)
+          : (tower && typeof TOWER_TROOP_INFO !== "undefined" && TOWER_TROOP_INFO[tower] && TOWER_TROOP_INFO[tower].splash
+            ? tower + " (tower splash)"
+            : "single-target only");
+        if (!splashers.length && detail.indexOf("tower splash") !== -1) {
+          // The tower covers it, but say so honestly: one static unit is not
+          // a rotation answer.
+          ok = true;
+        }
         break;
       case "avg":
         ok = cov.count > 0 && avg <= 4.0;
@@ -699,7 +722,7 @@ function gradeFor(score) {
 
 // Full read-out for one deck: metrics + checklist + score.
 function analyzeDeck(cards, tower) {
-  var checks = deckChecks(cards);
+  var checks = deckChecks(cards, null, tower);
   var cov = deckCoverage(cards);
   var score = checks.reduce(function(a, c) { return a + (c.ok ? c.weight : 0); }, 0);
   var bal = atkDefSplit(cards);
@@ -749,9 +772,22 @@ function deckProgress(cards) {
 // Greedy 8-pick builder: coverage gaps pay the most, then card quality,
 // while average elixir and champion legality act as constraints. Slot
 // feasibility (fitsSpecialSlots / assignSlots) lives in deck-engine.js.
-function autofillDeck(pool) {
+//
+// `fixed` (optional) pre-seeds the deck with pinned cards — the deckai-style
+// "keep this one card, suggest the rest around it". Pinned cards keep their
+// slots and are never traded away; the greedy fill builds the remaining
+// slots around them. Pinned card objects must come from the same pool shape
+// as `pool` (merged cards with elixirCost etc.).
+function autofillDeck(pool, fixed) {
   var picked = [];
   var used = {};
+  var fixedNames = {};
+  (fixed || []).forEach(function(c) {
+    if (!c || used[c.name]) return;
+    used[c.name] = true;
+    fixedNames[c.name] = true;
+    picked.push(c);
+  });
 
   function activeCount(list) {
     return assignSlots(list).specials.length;
@@ -803,7 +839,7 @@ function autofillDeck(pool) {
     return s;
   }
 
-  for (var step = 0; step < 8; step++) {
+  for (var step = picked.length; step < 8; step++) {
     var best = null, bestScore = -1e9;
     for (var i = 0; i < pool.length; i++) {
       var c = pool[i];
@@ -825,6 +861,7 @@ function autofillDeck(pool) {
     var adds = pool.filter(function(c) {
       return !used[c.name] && wanted(roleEntry(c.name) || {});
     }).sort(sortAdds);
+    // (used already covers pinned names, so repairs never drop them)
     if (!adds.length) return;
 
     var base = deckProgress(picked);
@@ -835,6 +872,7 @@ function autofillDeck(pool) {
       var add = adds[a];
       var bestDrop = -1, bestLoss = Infinity, bestBroken = Infinity, bestCost = -1;
       for (var d = 0; d < picked.length; d++) {
+        if (fixedNames[picked[d].name]) continue;   // pinned cards are never dropped
         var trial = picked.filter(function(x) { return x !== picked[d]; }).concat([add]);
         if (!capsOk(trial)) continue;
         var afterOk = {};

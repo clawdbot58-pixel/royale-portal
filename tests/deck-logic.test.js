@@ -196,7 +196,7 @@ test("anti-air is weighted: chip and area damage are not full answers", function
   const names = ["Goblin Drill", "Cannon", "Poison", "Skeletons",
     "Royal Delivery", "Berserker", "Giant Snowball", "Firecracker"];
   const cards = names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
-  const an = g("analyzeDeck")(cards, "Tower Princess");
+  const an = g("analyzeDeck")(cards, null);
   const air = an.checks.find((c) => c.id === "air");
   const splash = an.checks.find((c) => c.id === "splash");
   assert.ok(!air.ok, "1¾ points must not pass the 2-point anti-air bar");
@@ -207,9 +207,9 @@ test("anti-air is weighted: chip and area damage are not full answers", function
 
 test("two dedicated air shooters pass; one shooter + chip does not", function () {
   const mk = (names) => names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
-  const strong = g("analyzeDeck")(mk(["Musketeer", "Archers", "Hog Rider", "Knight", "Skeletons", "Ice Spirit", "The Log", "Fireball"]), "Tower Princess");
+  const strong = g("analyzeDeck")(mk(["Musketeer", "Archers", "Hog Rider", "Knight", "Skeletons", "Ice Spirit", "The Log", "Fireball"]), null);
   assert.ok(strong.checks.find((c) => c.id === "air").ok, "Musketeer + Archers = 2 points, must pass");
-  const weak = g("analyzeDeck")(mk(["Musketeer", "Giant Snowball", "Hog Rider", "Knight", "Skeletons", "Ice Spirit", "The Log", "Fireball"]), "Tower Princess");
+  const weak = g("analyzeDeck")(mk(["Musketeer", "Giant Snowball", "Hog Rider", "Knight", "Skeletons", "Ice Spirit", "The Log", "Fireball"]), null);
   assert.ok(!weak.checks.find((c) => c.id === "air").ok, "Musketeer + chip = 1¼ points, must fail");
 });
 
@@ -239,4 +239,81 @@ test("a ground-only spell does NOT inflate the anti-air check", function () {
   const air = g("deckChecks")(cards).find((c) => c.id === "air");
   assert.ok(!air.ok, "one air answer (Archers) must not pass the 2+ check");
   assert.ok(!/Goblin Barrel/.test(air.detail), "Goblin Barrel is not an air answer");
+});
+
+test("equipped tower adds anti-air credit but never flips the check alone", function () {
+  const mk = (names) => names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
+  // Chip-heavy deck (1¼ card points) + Tower Princess (½) = 1¾ — still short.
+  const chip = mk(["Hog Rider", "Giant Snowball", "Knight", "Barbarians", "Skeletons", "Ice Spirit", "The Log", "Fireball"]);
+  const noTower = g("analyzeDeck")(chip, null).checks.find((c) => c.id === "air");
+  const withTower = g("analyzeDeck")(chip, "Tower Princess").checks.find((c) => c.id === "air");
+  assert.ok(!noTower.ok, "no tower: 1¼ must fail");
+  assert.ok(!withTower.ok, "tower alone (1¾ total) must still fail");
+  assert.match(withTower.detail, /Tower Princess/, "detail should name the tower contribution");
+  // Shooter + area spell = 1½ (no other air card in the deck); the tower's
+  // ½ is the tiebreaker that reaches the bar.
+  const mix = mk(["Musketeer", "Poison", "Hog Rider", "Knight", "Skeletons", "Ice Spirit", "Barbarians", "Cannon"]);
+  assert.ok(!g("analyzeDeck")(mix, null).checks.find((c) => c.id === "air").ok, "1½ without tower must fail");
+  const mixed = g("analyzeDeck")(mix, "Tower Princess").checks.find((c) => c.id === "air");
+  assert.ok(mixed.ok, "1 + ½ + tower ½ = 2 must pass");
+});
+
+// ── Pinned autofill + tower troop influence ───────────────────────────────
+
+test("autofillDeck with pinned cards keeps every pin and fills the rest", function () {
+  const idx = collection(g);
+  const pool = Object.values(idx);
+  const pins = ["Hog Rider", "The Log"].map((n) => idx[n]);
+  const built = g("autofillDeck")(pool, pins);
+  assert.strictEqual(built.length, 8, "pinned build must still be a full deck");
+  const names = built.map((c) => c.name);
+  assert.ok(names.includes("Hog Rider"), "pin Hog Rider kept");
+  assert.ok(names.includes("The Log"), "pin The Log kept");
+  assert.strictEqual(new Set(names).size, 8, "no duplicates");
+});
+
+test("autofillDeck without pins still builds a full deck", function () {
+  const idx = collection(g);
+  const built = g("autofillDeck")(Object.values(idx));
+  assert.strictEqual(built.length, 8);
+});
+
+test("Dagger Duchess covers the tank-killer gap; a normal tower does not", function () {
+  // A deck with no tank killer of its own.
+  const mk = (names) => names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
+  const deck = mk(["Hog Rider", "Giant Snowball", "Knight", "Barbarians", "Skeletons", "Ice Spirit", "Arrows", "Fireball"]);
+  const base = g("analyzeDeck")(deck, null).checks.find((c) => c.id === "tankkill");
+  assert.ok(!base.ok, "no tank killer without a tower");
+  const duchess = g("analyzeDeck")(deck, "Dagger Duchess").checks.find((c) => c.id === "tankkill");
+  assert.ok(duchess.ok, "Dagger Duchess burst covers the tank-killer gap");
+  assert.match(duchess.detail, /Dagger Duchess/);
+  const princess = g("analyzeDeck")(deck, "Tower Princess").checks.find((c) => c.id === "tankkill");
+  assert.ok(!princess.ok, "Tower Princess does not shred tanks");
+});
+
+test("Cannoneer covers the splash gap on its own", function () {
+  // A single-target deck: no splash troop, no splash spell.
+  const mk = (names) => names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
+  // Genuinely single-target: Hog, Mini P.E.K.K.A, Musketeer, Skeletons, Ice
+  // Spirit, The Log, Rocket, Cannon — no splash troop, no splash spell.
+  const deck = mk(["Hog Rider", "Mini P.E.K.K.A", "Musketeer", "Skeletons", "Ice Spirit", "The Log", "Rocket", "Cannon"]);
+  const cov = g("deckCoverage")(deck);
+  assert.strictEqual(cov.splash.length, 0, "test deck must have no splash");
+  const base = g("analyzeDeck")(deck, null).checks.find((c) => c.id === "splash");
+  assert.ok(!base.ok, "no splash without a tower");
+  const cannoneer = g("analyzeDeck")(deck, "Cannoneer").checks.find((c) => c.id === "splash");
+  assert.ok(cannoneer.ok, "Cannoneer arena splash covers the gap");
+  assert.match(cannoneer.detail, /Cannoneer/);
+});
+
+test("TOWER_TROOP_INFO is complete and well-formed", function () {
+  const info = g("TOWER_TROOP_INFO");
+  g("TOWER_TROOPS").forEach((t) => {
+    assert.ok(info[t], "missing TOWER_TROOP_INFO for " + t);
+    const e = info[t];
+    assert.strictEqual(typeof e.airCredit, "number");
+    assert.strictEqual(typeof e.splash, "boolean");
+    assert.strictEqual(typeof e.tankKill, "boolean");
+    assert.ok(e.note && e.note.length > 10);
+  });
 });

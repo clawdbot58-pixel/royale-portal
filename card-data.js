@@ -181,3 +181,26 @@ var HEROES = [
 
 // ── Tower troops (support cards, exactly 1 equipped, not part of the 8) ──
 var TOWER_TROOPS = ["Tower Princess", "Cannoneer", "Dagger Duchess", "Royal Chef"];
+
+// What each tower troop actually does, so deck building can account for it
+// instead of treating it as a cosmetic toggle. A tower is a permanent 9th
+// unit: it defends the arena every battle, but it is ONE static unit — it
+// helps a gap, it never replaces a dedicated rotation card. Each field feeds
+// a coverage check the same way a card would, scaled down:
+//   airCredit — anti-air check credit (see airAnswerCredit scale)
+//   splash    — counts toward the splash check
+//   tankKill  — counts toward the tank-killer check (Dagger Duchess' burst)
+// Role notes drive the deck-building guidance (which decks a tower suits):
+// Duchess wants high-DPS backup, Cannoneer covers swarms with splash but is
+// fragile, Princess is the neutral default, Chef is the beatdown/sustain pick
+// (less damage and hitpoints than Princess, heals pushes).
+var TOWER_TROOP_INFO = {
+  "Tower Princess": { role: "ranged",    airCredit: 0.5,  splash: false, tankKill: false,
+    note: "neutral: long-range single-target DPS, hits air" },
+  "Cannoneer":      { role: "splash",    airCredit: 0.5,  splash: true,  tankKill: false,
+    note: "splash + knockback covers swarms; fragile, wants a tank in front" },
+  "Dagger Duchess": { role: "tank-kill", airCredit: 0.25, splash: false, tankKill: true,
+    note: "high melee DPS shreds tanks — pair with cards that keep tanks off her" },
+  "Royal Chef":     { role: "support",   airCredit: 0.25, splash: false, tankKill: false,
+    note: "heals friendly troops; less damage and hitpoints than Princess — plays best with beatdown pushes that soak damage" },
+};
