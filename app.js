@@ -2198,6 +2198,10 @@ if (scoreTableBody && typeof DECK_CHECKS !== "undefined") {
     "Heavy families (beatdown, bridge-spam, siege, spell-cycle) are not held to the cheap-deck checks — " +
     "average elixir, fast cycle, swarm defence, defensive building, and (for spell-cycle) a troop win condition. " +
     "Those checks pass with a family note instead; answer coverage stays required for every deck." +
+    "<br /><br />Anti-air is weighted, not counted: a dedicated air shooter is 1 point, an air-shooting " +
+    "building (Tesla, Goblin Hut) ¾, an area spell or air spawner (Poison, Furnace) ½, and single-target " +
+    "air chip (Giant Snowball, Rocket) ¼ — the check needs 2 points, so one shooter plus chip spells is " +
+    "honestly short of two real answers." +
     "</td></tr>";
 }
 

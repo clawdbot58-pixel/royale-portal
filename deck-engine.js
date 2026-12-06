@@ -4,6 +4,59 @@
    card-roles.js, meta-decks.js and app.js's mergedCards.
    ===================================================== */
 
+// ── Weighted anti-air credit ───────────────────────────────────────────
+// Not every air answer is equal. A Musketeer stops a Balloon on her own;
+// Poison only slows and chips an air push; a Giant Snowball barely scratches
+// it; a Furnace's Fire Spirits harass but never stop anything. Counting
+// cards one-for-one (the old `air >= 2`) overstated area damage and chip and
+// understated dedicated shooters. Each card contributes credit:
+//
+//   1    dedicated mobile air shooter (Musketeer, Firecracker, Archers…)
+//   0.75 air-shooting building (Tesla, Goblin Hut) — real, but static and
+//        spell-baitable
+//   0.5  area spell that hits air AND ground (Poison, Zap, Arrows, Fireball,
+//        Lightning) or an air-spawning support card (Furnace) — half a
+//        counter: it damages air, it does not stop a committed push
+//   0.25 single-target spell that can touch air (Giant Snowball, Rocket) —
+//        chip only
+//   0    everything else, including ground-only spells (Royal Delivery,
+//        Goblin Barrel) and Mirror (never a reliable answer)
+//
+// The anti-air check passes at 2 points: two dedicated answers, or one
+// dedicated + two areas, etc. Used by deckChecks() (deck-analysis),
+// scoreArchetype() below, and matchupHoles() (matchup.js) so every surface
+// grades anti-air identically.
+var AIR_CREDIT_THRESHOLD = 2;
+
+function airAnswerCredit(name) {
+  if (name === "Mirror") return 0;
+  var r = typeof CARD_ROLES !== "undefined" && CARD_ROLES[name];
+  if (!r || !r.air) return 0;
+  if (r.role === "spell") return r.splash ? 0.5 : 0.25;
+  if (r.role === "support") return 0.5;    // spawner — chip damage, not a stopper
+  if (r.role === "building") return 0.75;  // Tesla / Goblin Hut — static answer
+  return 1;                                // dedicated mobile shooter
+}
+
+// Total anti-air credit of a deck. `list` is card objects or bare names.
+function airAnswerScore(list) {
+  var total = 0;
+  (list || []).forEach(function(c) {
+    total += airAnswerCredit(typeof c === "string" ? c : c && c.name);
+  });
+  return total;
+}
+
+// Quarter-fraction label: 1.75 → "1¾", 0.5 → "½". Keeps the check detail
+// readable instead of "1.75 / 2".
+function airCreditLabel(n) {
+  var whole = Math.floor(n);
+  var quarters = Math.round((n - whole) * 4);
+  var SYM = ["", "¼", "½", "¾"];
+  if (!quarters) return String(whole);
+  return (whole ? String(whole) : "") + SYM[quarters];
+}
+
 // Hero lookup by base card name (the API has no hero cards, so heroes are
 // modelled as the hero form of their base card).
 function heroFor(name) {
@@ -215,18 +268,11 @@ function scoreArchetype(arch, index, fav) {
   var roles = owned.map(function(n) { return (CARD_ROLES[n] || {}).role; });
   if (roles.indexOf("win-condition") !== -1) score += 12;
   if (roles.indexOf("spell") !== -1) score += 6;
-  // Air answers: troops/buildings that shoot air, plus area-damage spells
-  // (Poison) that hit air AND ground across the field — the same definition
-  // deckChecks() uses for the anti-air check, so suggestion and builder
-  // grades can never disagree. Single-target spells that can hit air
-  // (Fireball, Lightning) are still excluded: not a durable answer.
-  var air = owned.filter(function(n) {
-    var r = CARD_ROLES[n];
-    if (!r) return false;
-    if (r.role !== "spell") return r.air;
-    return !!r.splash;              // Poison-style area damage
-  }).length;
-  if (air >= 2) score += 6;
+  // Anti-air is weighted, not counted: a dedicated shooter is a full answer,
+  // an area spell or chip is half (see airAnswerCredit). The +6 lands only at
+  // the same 2-point bar deckChecks() uses, so suggestion and builder grades
+  // can never disagree.
+  if (airAnswerScore(owned) >= AIR_CREDIT_THRESHOLD) score += 6;
   var cycle = owned.reduce(function(a, n) { return a + ((CARD_ROLES[n] || {}).cycle || 4); }, 0) / (owned.length || 1);
   if (cycle <= 3.5) score += 4;
 

@@ -193,15 +193,14 @@ function matchupHoles(opp, deck) {
   }).length;
 
   var holes = [];
-  // Same anti-air definition as deckChecks(): troops/buildings that shoot
-  // air, plus area-damage spells that hit air and ground. A deck leaning on
-  // Poison + an air-shooting building is not hole-flagged.
-  var myAir = covMine.air.length + covMine.aoeSpells.length +
-    covMine.building.filter(function (c) { var r = roleEntry(c.name) || {}; return r.air; }).length;
-  if (airAtk >= 2 && myAir < 2) {
+  // Same weighted anti-air definition as deckChecks() and scoreArchetype():
+  // a dedicated shooter is a full answer, area/chip is half. A deck leaning on
+  // Poison + chip spells scores under the 2-point bar and is honestly flagged.
+  var myAir = airAnswerScore(deck);
+  if (airAtk >= 2 && myAir < AIR_CREDIT_THRESHOLD) {
     holes.push({ id: "air", label: "Anti-air",
-      detail: airAtk + " air attackers against your " + myAir +
-        " answer" + (myAir === 1 ? "" : "s") + " — they will press it." });
+      detail: airAtk + " air attackers against your " + airCreditLabel(myAir) +
+        "-point answer (" + AIR_CREDIT_THRESHOLD + " needed) — they will press it." });
   }
   if (swarmy >= 2 && covMine.splash.length === 0) {
     holes.push({ id: "splash", label: "Splash damage",

@@ -12,7 +12,7 @@
 // deck score is simply the weight of everything that passes.
 var DECK_CHECKS = [
   { id: "win",      label: "Win condition",           weight: 18, need: "1+" },
-  { id: "air",      label: "Anti-air",                weight: 14, need: "2+" },
+  { id: "air",      label: "Anti-air",                weight: 14, need: "2 pts" },
   { id: "small",    label: "Small spell",             weight: 12, need: "≤3⚡" },
   { id: "tankkill", label: "Tank killer",             weight: 10, need: "1+" },
   { id: "big",      label: "Big spell",               weight: 10, need: "4+⚡" },
@@ -167,24 +167,22 @@ function deckChecks(cards, softFamily) {
         detail = cov.win.length ? names(cov.win) : "nothing takes towers";
         break;
       case "air":
-        // Air answers come in three kinds, and counting only troops that
-        // shoot air (cov.air) misses two real ones: area-damage spells that
-        // hit air AND ground over the whole field (Poison), and air-shooting
-        // defensive buildings that pull and tank-kill the air threat (Tesla).
-        // Either counts; the detail says which kind carried the check.
-        var airAnswers = cov.air.slice();
-        var aoe = cov.aoeSpells.slice();
-        var airBuildings = cov.building.filter(function(c) {
-          var r = roleEntry(c.name) || {};
-          return r.air;
+        // Weighted credit (airAnswerCredit in deck-engine.js): a dedicated
+        // shooter stops an air push on its own (1), an air-shooting building
+        // is a static answer (¾), an area spell or air spawner is half a
+        // counter (½), chip only is a quarter (¼). The pass line is 2 points,
+        // so one Musketeer + Poison is honestly short of two real answers.
+        var airCredits = [];
+        var airScore = 0;
+        cards.forEach(function(c) {
+          var cr = airAnswerCredit(c.name);
+          if (cr > 0) { airCredits.push(c.name + " " + airCreditLabel(cr)); airScore += cr; }
         });
-        var totalAir = airAnswers.length + aoe.length + airBuildings.length;
-        ok = totalAir >= 2;
-        var bits = [];
-        if (airAnswers.length) bits.push(names(airAnswers));
-        if (aoe.length) bits.push(names(aoe) + " (area damage hits air)");
-        if (airBuildings.length) bits.push(names(airBuildings) + " (building pulls air)");
-        detail = totalAir ? totalAir + " · " + bits.join(" + ") : "no card targets air";
+        ok = airScore >= AIR_CREDIT_THRESHOLD;
+        detail = airCredits.length
+          ? airCreditLabel(airScore) + " / " + AIR_CREDIT_THRESHOLD + " · " + airCredits.join(" + ") +
+            (ok ? "" : " — area damage and chip are only half answers; add a dedicated shooter")
+          : "no card targets air";
         break;
       case "small":
         ok = cov.small.length >= 1;

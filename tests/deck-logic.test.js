@@ -188,20 +188,46 @@ test("nextUpgradeCost reads the target-level index", function () {
 
 // ── Anti-air / splash see area damage, not just air-shooting troops ──────
 
-test("Poison counts as an anti-air and splash answer (area damage hits air)", function () {
+test("anti-air is weighted: chip and area damage are not full answers", function () {
   // Goblin Drill / Cannon / Poison / Skeletons / Royal Delivery / Berserker /
-  // Giant Snowball / Firecracker — a real ladder deck whose anti-air is
-  // Poison's area damage + Cannon/Firecracker, not two air-shooting troops.
+  // Giant Snowball / Firecracker. Credit: Firecracker 1 + Poison ½ +
+  // Giant Snowball ¼ = 1¾ — under the 2-point bar, so anti-air honestly
+  // fails. Splash still passes (Firecracker + Poison + Royal Delivery).
   const names = ["Goblin Drill", "Cannon", "Poison", "Skeletons",
     "Royal Delivery", "Berserker", "Giant Snowball", "Firecracker"];
   const cards = names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
   const an = g("analyzeDeck")(cards, "Tower Princess");
   const air = an.checks.find((c) => c.id === "air");
   const splash = an.checks.find((c) => c.id === "splash");
-  assert.ok(air.ok, "anti-air should pass: " + air.detail);
-  assert.match(air.detail, /Poison/, "detail should name Poison");
+  assert.ok(!air.ok, "1¾ points must not pass the 2-point anti-air bar");
+  assert.match(air.detail, /1¾/, "detail should show the quarter-fraction total");
+  assert.match(air.detail, /Poison/, "detail should name the half-credit cards");
   assert.ok(splash.ok, "splash should pass: " + splash.detail);
-  assert.match(splash.detail, /Poison/, "splash detail should name Poison");
+});
+
+test("two dedicated air shooters pass; one shooter + chip does not", function () {
+  const mk = (names) => names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
+  const strong = g("analyzeDeck")(mk(["Musketeer", "Archers", "Hog Rider", "Knight", "Skeletons", "Ice Spirit", "The Log", "Fireball"]), "Tower Princess");
+  assert.ok(strong.checks.find((c) => c.id === "air").ok, "Musketeer + Archers = 2 points, must pass");
+  const weak = g("analyzeDeck")(mk(["Musketeer", "Giant Snowball", "Hog Rider", "Knight", "Skeletons", "Ice Spirit", "The Log", "Fireball"]), "Tower Princess");
+  assert.ok(!weak.checks.find((c) => c.id === "air").ok, "Musketeer + chip = 1¼ points, must fail");
+});
+
+test("airAnswerCredit tiers: shooter 1, air building ¾, area spell ½, chip ¼, ground 0", function () {
+  const credit = g("airAnswerCredit");
+  assert.strictEqual(credit("Musketeer"), 1);        // dedicated mobile shooter
+  assert.strictEqual(credit("Firecracker"), 1);
+  assert.strictEqual(credit("Tesla"), 0.75);         // air-shooting building
+  assert.strictEqual(credit("Goblin Hut"), 0.75);
+  assert.strictEqual(credit("Poison"), 0.5);         // area spell hitting air
+  assert.strictEqual(credit("Zap"), 0.5);
+  assert.strictEqual(credit("Furnace"), 0.5);        // air-spawning support
+  assert.strictEqual(credit("Giant Snowball"), 0.25);// chip only
+  assert.strictEqual(credit("Rocket"), 0.25);
+  assert.strictEqual(credit("Cannon"), 0);           // cannot touch air
+  assert.strictEqual(credit("Royal Delivery"), 0);   // ground-only spell
+  assert.strictEqual(credit("Goblin Barrel"), 0);
+  assert.strictEqual(credit("Mirror"), 0);           // never a reliable answer
 });
 
 test("a ground-only spell does NOT inflate the anti-air check", function () {
