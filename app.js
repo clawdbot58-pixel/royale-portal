@@ -1572,6 +1572,44 @@ function renderInvest() {
     : '<div class="empty-state">Everything you own is already maxed, or no deck uses your cards.</div>';
 }
 
+// "Best Decks for Meta Cards" — the evolution / hero / champion cards the meta
+// is built around, each paired with the highest-scoring archetype that uses it.
+// Data comes from metaCardDecks() (deck-engine.js) over the ranked archetypes;
+// win rates are the published meta stats, scores are computed from the collection.
+function renderMetaCards(ranked) {
+  var grid = document.getElementById("metacards-grid");
+  var section = document.getElementById("metacards");
+  if (!grid) return;
+  var idx = deckIndex();
+  var rows = (typeof metaCardDecks === "function") ? metaCardDecks(idx, ranked, 6) : [];
+  if (!rows.length) { if (section) section.classList.add("hidden"); return; }
+  if (section) section.classList.remove("hidden");
+
+  var KIND_ICON = { evolution: "fa-bolt", hero: "fa-star", champion: "fa-crown" };
+  grid.innerHTML = rows.map(function(r) {
+    var db = allCardsDb[r.name] || {};
+    var img = proxyImg((db.iconUrls || {}).medium, r.name);
+    var wr = r.bestWr != null
+      ? '<span class="mc-wr">' + r.bestWr + "% WR</span>" : "";
+    return '<button class="mc-card' + (r.owned ? "" : " mc-unowned") + '" data-name="' + r.name + '" data-deck="' + r.bestName +
+      '" title="Load the best deck for ' + r.name + ' into the builder">' +
+      '<img src="' + img + '" alt="" loading="lazy" />' +
+      '<span class="mc-body">' +
+        '<span class="mc-name">' + r.name + "</span>" +
+        '<span class="mc-kind"><i class="fa-solid ' + (KIND_ICON[r.kind] || "fa-star") + '"></i> ' + r.kind +
+          " · in " + r.deckCount + " deck" + (r.deckCount === 1 ? "" : "s") + "</span>" +
+        '<span class="mc-deck">' + r.bestName + wr + "</span>" +
+      "</span></button>";
+  }).join("");
+}
+
+document.addEventListener("click", function(e) {
+  var card = e.target.closest(".mc-card");
+  if (!card || !card.dataset.deck) return;
+  var arch = lastRanked.filter(function(a) { return a.name === card.dataset.deck; })[0];
+  if (arch) applyDeck(arch.cards.slice(), arch.tower);
+});
+
 investListEl && investListEl.addEventListener("click", function(e) {
   var row = e.target.closest(".invest-row");
   if (!row) return;
@@ -1592,6 +1630,7 @@ function renderSuggestions() {
   lastRanked = ranked;
 
   renderInvest();
+  renderMetaCards(ranked);
 
   var ownedCount = mergedCards.filter(function(c) { return c.owned; }).length;
   if (suggSummaryEl) {

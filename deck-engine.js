@@ -510,6 +510,64 @@ function rankArchetypes(index, fav) {
                    });
 }
 
+// ── Best decks per meta card ─────────────────────────────────────────────
+// For the "Best Decks for Meta Cards" grid: take the player's most valuable
+// meta cards (evolution forms, heroes, champions — the cards the meta is
+// actually built around) and, for each, the highest-scoring archetype that
+// uses it. Pure over META_DECKS + the merged index; no DOM.
+//
+// A card is a "meta card" when it is evolution-capable, hero-capable, or a
+// champion. Its value is how many ranked archetypes feature it, weighted by
+// that archetype's score, so a card in several strong decks outranks a card
+// in one. Returns up to `limit` cards, each with its best deck(s).
+function metaCardDecks(index, ranked, limit) {
+  if (typeof META_DECKS === "undefined" || !ranked || !ranked.length) return [];
+  limit = limit || 6;
+
+  // Every archetype that features each meta card, best-first.
+  var byCard = {};
+  ranked.forEach(function(a) {
+    a.cards.forEach(function(n) {
+      var c = index[n];
+      if (!c) return;
+      var f = cardFlags(c);
+      var isMeta = f.evoCapable || f.heroCapable || f.isChampion;
+      if (!isMeta) return;
+      (byCard[n] || (byCard[n] = [])).push(a);
+    });
+  });
+
+  var list = Object.keys(byCard).map(function(n) {
+    var decks = byCard[n];
+    // Value = sum of archetype scores this card appears in (a card carried by
+    // many strong decks is more meta than a one-deck novelty).
+    var value = decks.reduce(function(s, a) { return s + a.score; }, 0);
+    var c = index[n];
+    var f = cardFlags(c);
+    var kind = f.isChampion ? "champion" : f.heroCapable ? "hero" : "evolution";
+    return { name: n, kind: kind, value: value, decks: decks, owned: !!c.owned };
+  });
+
+  list.sort(function(a, b) { return b.value - a.value || a.name.localeCompare(b.name); });
+  return list.slice(0, limit).map(function(entry) {
+    // Best deck for this card = highest-scoring archetype using it, plus how
+    // many further archetypes also use it.
+    var best = entry.decks[0];
+    return {
+      name: entry.name,
+      kind: entry.kind,
+      owned: entry.owned,
+      deckCount: entry.decks.length,
+      bestName: best.name,
+      bestScore: best.score,
+      bestTier: best.tier,
+      bestWr: best.metaWr != null ? best.metaWr : null,
+      bestCards: best.cards,
+      bestTower: best.tower,
+    };
+  });
+}
+
 // Cards that need upgrading to make a deck playable: missing cards and cards
 // below the deck's average level, with the cards/gold needed to reach max.
 function deckUpgradePlan(result, index, cardsToMaxFn, goldToMaxFn) {

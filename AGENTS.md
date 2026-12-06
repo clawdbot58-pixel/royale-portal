@@ -55,6 +55,7 @@ app.js              → All UI logic depends on globals from above
 | `deck-engine.js` | ✅ | Deck legality + scoring — pure functions over the globals above |
 | `deck-analysis.js` | ✅ | Coverage checks, deck score/grade, autofill, swap ideas, upgrade value |
 | `matchup.js` | ✅ | Opponent-deck analysis: threats, owned-card counters, holes, openings, playbook |
+| `metaCardDecks()` | deck-engine.js | Ranks the player's meta cards (evo/hero/champion) and pairs each with its best-scoring archetype — powers the "Best Decks for Meta Cards" grid on the Ideas tab |
 | `deck-rules.md` | ✅ | Verified deck-building rules (slots, ceilings, unlocks) with sources |
 | `tests/` | ✅ | `node --test tests/*.test.js` — data integrity, slot assignment, analysis over every META_DECKS list, autofill, swaps |
 | `cli.js` | ✅ | CLI upgrade snapshot tool (`node cli.js`) |
