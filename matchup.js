@@ -193,10 +193,15 @@ function matchupHoles(opp, deck) {
   }).length;
 
   var holes = [];
-  if (airAtk >= 2 && covMine.air.length < 2) {
+  // Same anti-air definition as deckChecks(): troops/buildings that shoot
+  // air, plus area-damage spells that hit air and ground. A deck leaning on
+  // Poison + an air-shooting building is not hole-flagged.
+  var myAir = covMine.air.length + covMine.aoeSpells.length +
+    covMine.building.filter(function (c) { var r = roleEntry(c.name) || {}; return r.air; }).length;
+  if (airAtk >= 2 && myAir < 2) {
     holes.push({ id: "air", label: "Anti-air",
-      detail: airAtk + " air attackers against your " + covMine.air.length +
-        " answer" + (covMine.air.length === 1 ? "" : "s") + " — they will press it." });
+      detail: airAtk + " air attackers against your " + myAir +
+        " answer" + (myAir === 1 ? "" : "s") + " — they will press it." });
   }
   if (swarmy >= 2 && covMine.splash.length === 0) {
     holes.push({ id: "splash", label: "Splash damage",

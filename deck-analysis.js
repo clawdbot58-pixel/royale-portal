@@ -65,7 +65,7 @@ function isDefBuilding(r) {
 // Everything the coverage checks count. `cards` is 0–8 merged card objects.
 function deckCoverage(cards) {
   var cov = {
-    win: [], small: [], big: [], spells: [], air: [], splash: [],
+    win: [], small: [], big: [], spells: [], air: [], splash: [], aoeSpells: [],
     tankkill: [], building: [], swarm: [], cheap: [],
     elixir: 0, count: cards.length,
   };
@@ -84,9 +84,11 @@ function deckCoverage(cards) {
       if (!isWildcardSpell(c.name)) {
         if (e <= 3) cov.small.push(c); else cov.big.push(c);
       }
-      // Spells stay out of air/splash coverage: Zap answers Minions but
-      // nothing stops a Balloon, so a spell-only "air defence" is a lie
-      // the grade must not tell. Durable answers only (see scoreArchetype).
+      // Spells stay out of splash coverage — a single-target Zap answers
+      // Minions but nothing stops a swarm. Area-damage spells are different:
+      // Poison damages air AND ground over its whole field, so it is a real
+      // (if slow) air answer and must count toward anti-air coverage.
+      if (r.splash) cov.aoeSpells.push(c);
       return;                        // spells are not troops/buildings
     }
     if (r.air) cov.air.push(c);
@@ -165,8 +167,24 @@ function deckChecks(cards, softFamily) {
         detail = cov.win.length ? names(cov.win) : "nothing takes towers";
         break;
       case "air":
-        ok = cov.air.length >= 2;
-        detail = cov.air.length ? cov.air.length + " · " + names(cov.air) : "no troop targets air";
+        // Air answers come in three kinds, and counting only troops that
+        // shoot air (cov.air) misses two real ones: area-damage spells that
+        // hit air AND ground over the whole field (Poison), and air-shooting
+        // defensive buildings that pull and tank-kill the air threat (Tesla).
+        // Either counts; the detail says which kind carried the check.
+        var airAnswers = cov.air.slice();
+        var aoe = cov.aoeSpells.slice();
+        var airBuildings = cov.building.filter(function(c) {
+          var r = roleEntry(c.name) || {};
+          return r.air;
+        });
+        var totalAir = airAnswers.length + aoe.length + airBuildings.length;
+        ok = totalAir >= 2;
+        var bits = [];
+        if (airAnswers.length) bits.push(names(airAnswers));
+        if (aoe.length) bits.push(names(aoe) + " (area damage hits air)");
+        if (airBuildings.length) bits.push(names(airBuildings) + " (building pulls air)");
+        detail = totalAir ? totalAir + " · " + bits.join(" + ") : "no card targets air";
         break;
       case "small":
         ok = cov.small.length >= 1;
@@ -181,8 +199,11 @@ function deckChecks(cards, softFamily) {
         detail = cov.tankkill.length ? names(cov.tankkill) : "nothing shreds tanks";
         break;
       case "splash":
-        ok = cov.splash.length >= 1;
-        detail = cov.splash.length ? names(cov.splash) : "single-target only";
+        // Splash is area damage — a splash SPELL (Poison) damages multiple
+        // units just as much as a splash troop does, so it counts too.
+        var splashers = cov.splash.concat(cov.aoeSpells);
+        ok = splashers.length >= 1;
+        detail = splashers.length ? names(splashers) : "single-target only";
         break;
       case "avg":
         ok = cov.count > 0 && avg <= 4.0;

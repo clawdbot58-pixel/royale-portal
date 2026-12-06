@@ -215,11 +215,16 @@ function scoreArchetype(arch, index, fav) {
   var roles = owned.map(function(n) { return (CARD_ROLES[n] || {}).role; });
   if (roles.indexOf("win-condition") !== -1) score += 12;
   if (roles.indexOf("spell") !== -1) score += 6;
-  // Only troops/buildings count as air answers — a spell that can hit air
-  // (Fireball, Lightning, Goblin Curse) is not a durable answer.
+  // Air answers: troops/buildings that shoot air, plus area-damage spells
+  // (Poison) that hit air AND ground across the field — the same definition
+  // deckChecks() uses for the anti-air check, so suggestion and builder
+  // grades can never disagree. Single-target spells that can hit air
+  // (Fireball, Lightning) are still excluded: not a durable answer.
   var air = owned.filter(function(n) {
     var r = CARD_ROLES[n];
-    return r && r.air && r.role !== "spell";
+    if (!r) return false;
+    if (r.role !== "spell") return r.air;
+    return !!r.splash;              // Poison-style area damage
   }).length;
   if (air >= 2) score += 6;
   var cycle = owned.reduce(function(a, n) { return a + ((CARD_ROLES[n] || {}).cycle || 4); }, 0) / (owned.length || 1);

@@ -185,3 +185,32 @@ test("nextUpgradeCost reads the target-level index", function () {
   assert.deepEqual(c, { cards: 180, gold: 120000 });
   assert.deepEqual(g("nextUpgradeCost")({ rarity: "epic", level: 16, maxLevel: 16 }), { cards: null, gold: null });
 });
+
+// ── Anti-air / splash see area damage, not just air-shooting troops ──────
+
+test("Poison counts as an anti-air and splash answer (area damage hits air)", function () {
+  // Goblin Drill / Cannon / Poison / Skeletons / Royal Delivery / Berserker /
+  // Giant Snowball / Firecracker — a real ladder deck whose anti-air is
+  // Poison's area damage + Cannon/Firecracker, not two air-shooting troops.
+  const names = ["Goblin Drill", "Cannon", "Poison", "Skeletons",
+    "Royal Delivery", "Berserker", "Giant Snowball", "Firecracker"];
+  const cards = names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
+  const an = g("analyzeDeck")(cards, "Tower Princess");
+  const air = an.checks.find((c) => c.id === "air");
+  const splash = an.checks.find((c) => c.id === "splash");
+  assert.ok(air.ok, "anti-air should pass: " + air.detail);
+  assert.match(air.detail, /Poison/, "detail should name Poison");
+  assert.ok(splash.ok, "splash should pass: " + splash.detail);
+  assert.match(splash.detail, /Poison/, "splash detail should name Poison");
+});
+
+test("a ground-only spell does NOT inflate the anti-air check", function () {
+  // Goblin Barrel is air:false splash:false — it takes towers, not air.
+  // A deck whose only spell-ish coverage is Goblin Barrel + one troop must
+  // still fail: one real air answer is not two.
+  const names = ["Hog Rider", "Goblin Barrel", "Knight", "Archers", "Skeletons", "Ice Spirit", "The Log", "Cannon"];
+  const cards = names.map((n) => ({ name: n, elixirCost: g("CARD_ROLES")[n].cycle, level: 15, maxLevel: 16, owned: true }));
+  const air = g("deckChecks")(cards).find((c) => c.id === "air");
+  assert.ok(!air.ok, "one air answer (Archers) must not pass the 2+ check");
+  assert.ok(!/Goblin Barrel/.test(air.detail), "Goblin Barrel is not an air answer");
+});
